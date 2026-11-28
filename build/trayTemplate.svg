@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs><mask id="m"><rect width="36" height="36" fill="#fff"/><circle cx="9.5" cy="14" r="2.3" fill="#000"/></mask></defs>
+  <g mask="url(#m)">
+    <rect x="3" y="9" width="21" height="18" rx="3.5" fill="#000"/>
+    <path d="M25.5 15.5 L32 11.5 Q33 11 33 12.2 L33 23.8 Q33 25 32 24.5 L25.5 20.5 Z" fill="#000"/>
+  </g>
+</svg>

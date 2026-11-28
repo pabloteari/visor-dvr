@@ -88,7 +88,9 @@ function showWindow() {
 
 function createTray() {
   try {
-    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.png')));
+    // No Mac, ícone "template" (silhueta preta com transparência) que se adapta ao modo claro/escuro.
+    const trayFile = process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png';
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', trayFile)));
   } catch (e) {
     console.error('[barra] sem ícone na barra:', e.message);
     tray = null;
