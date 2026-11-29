@@ -135,6 +135,7 @@ function buildGrid() {
     el.innerHTML = '<video muted playsinline></video><div class="state"></div>' +
       '<div class="name" draggable="true" title="Arraste para mudar a ordem"></div>' +
       '<div class="tools"><button class="zoomLabel" title="Zoom (roda do mouse). Clique para voltar a 1×">1×</button>' +
+      '<button class="mini" title="Mini janela: esta câmera ao vivo, sempre por cima">⧉</button>' +
       '<button class="snap" title="Salvar foto deste quadro">📷</button></div>';
     el.querySelector('.name').textContent = chName(ch);
     grid.appendChild(el);
@@ -152,6 +153,7 @@ function bindTile(ch, t) {
   el.addEventListener('dblclick', (e) => { if (!e.target.closest('.tools')) toggleSingle(ch); });
   el.querySelector('.zoomLabel').onclick = (e) => { e.stopPropagation(); setZoom(t, 1, 0, 0); };
   el.querySelector('.snap').onclick = (e) => { e.stopPropagation(); takeSnapshot(ch); };
+  el.querySelector('.mini').onclick = (e) => { e.stopPropagation(); api.openMini({ channel: ch }); };
 
   // Zoom digital: roda do mouse aproxima em torno do cursor; arrastar move a imagem.
   el.addEventListener('wheel', (e) => {
@@ -518,6 +520,7 @@ async function requestThumb(ch, t, key) {
 
 async function loadDay(day) {
   S.day = day;
+  S.recsLoading = true;
   $('day').value = fmtBrDay(day);
   $('day').classList.remove('invalid');
   timeline.setDay(day);
@@ -528,6 +531,7 @@ async function loadDay(day) {
     S.recs = {};
     toast('Erro ao buscar gravações: ' + errMsg(e));
   }
+  S.recsLoading = false;
   drawRows();
 }
 
@@ -537,6 +541,8 @@ function drawRows() {
     color: TL_COLORS[i % TL_COLORS.length],
     segs: S.recs[ch] || [],
   })));
+  // A lista de movimentos acompanha o dia e as câmeras (motion.js).
+  document.dispatchEvent(new Event('recs:changed'));
 }
 
 let lastPosDay = null;
@@ -763,6 +769,7 @@ async function init() {
   // A busca de gravações (lenta no DVR, até ~15 s) vem depois, em segundo plano.
   S.hadRec = new Set(pref.get('hadRec', []));
   S.recs = {};
+  S.recsLoading = true;
   S.shown = computeShown();
   S.single = null;
   buildGrid();
@@ -772,6 +779,7 @@ async function init() {
   goLive();
   setTimeout(async () => {
     await loadDayAllChannels(S.day);
+    S.recsLoading = false;
     pref.set('hadRec', [...S.hadRec]);
     const shown = computeShown();
     if (shown.join() !== S.shown.join()) applyShown(shown, false);
@@ -876,6 +884,14 @@ api.onVisibility((visible) => {
   if (visible) resumeOnShow = null;
 });
 api.onGoLive(() => goLive());
+// O computador acordou: as conexões antigas morreram. Pausado (ou escondido) continua como está.
+api.onResume(() => {
+  if (!S.channels.length) return;
+  if (!S.paused) {
+    if (S.mode === 'live') goLive(); else startAll(position());
+  }
+  if (S.day === dayOf(dvrNow())) refreshToday();
+});
 
 // Ganchos para o teste automatizado (scripts/smoke.js).
 window.__visor = {

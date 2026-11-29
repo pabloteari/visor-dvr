@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('dvr', {
   showFile: (f) => ipcRenderer.invoke('shell:show', f),
   onVisibility: (fn) => ipcRenderer.on('app:visibility', (_e, visible) => fn(visible)),
   onGoLive: (fn) => ipcRenderer.on('app:live', () => fn()),
+  onResume: (fn) => ipcRenderer.on('app:resume', () => fn()),
+  openMini: (q) => ipcRenderer.invoke('mini:open', q),
+  showMain: () => ipcRenderer.invoke('app:showMain'),
+  onMiniChannel: (fn) => ipcRenderer.on('mini:channel', (_e, ch) => fn(ch)),
   onExportProgress: (fn) => {
     const h = (_e, p) => fn(p);
     ipcRenderer.on('export:progress', h);

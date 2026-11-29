@@ -1,0 +1,16 @@
+html, body { height: 100%; margin: 0; overflow: hidden; background: #000; user-select: none; }
+body { font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e6e8ec; -webkit-app-region: drag; }
+video { width: 100%; height: 100%; object-fit: fill; display: block; }
+#state {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+  background: rgba(10, 12, 16, .72); padding: 6px 12px; border-radius: 8px; pointer-events: none;
+}
+#state:empty { display: none; }
+.tools { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; gap: 6px; opacity: 0; transition: opacity .15s; }
+body:hover .tools, .tools:focus-within { opacity: 1; }
+.tools button, .tools select {
+  -webkit-app-region: no-drag; font: inherit; color: #e6e8ec; background: rgba(0, 0, 0, .65);
+  border: 0; border-radius: 6px; padding: 3px 8px; cursor: pointer;
+}
+.tools select { max-width: 60%; }
+#main { margin-left: auto; }

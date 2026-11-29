@@ -22,9 +22,15 @@ Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
 - **HD**: mostra o tamanho do disco e quantos dias de gravação ele guarda. Com o HD cheio, o DVR apaga o mais antigo.
 - **Ícone na barra do topo** (Linux com AppIndicator, Windows e Mac): fechar a janela só esconde o app e desconecta as
   câmeras (sem gastar CPU nem rede). Clique no ícone para voltar. "Sair" no menu do ícone fecha de vez.
+- **Movimentos**: o botão "Movimentos" (ou `M`) lista os movimentos do dia exibido, por hora e com miniatura
+  (trechos separados por menos de 1 min aparecem juntos). Um clique amplia a
+  câmera e toca o trecho, começando 3 s antes (`Esc` volta para a grade).
+- **Mini janela** (⧉ na câmera, ou no menu do ícone): uma câmera ao vivo, sempre por cima dos outros programas.
+- **Abrir ao iniciar o computador** (menu do ícone, no app instalado): abre escondido, só no ícone da barra.
+- Ao **acordar** o computador, as câmeras reconectam na hora.
 - O app **lembra** a janela, a qualidade, a velocidade, a ordem das câmeras, a pasta e o último recorte.
 
-Atalhos: `espaço` pausa, `←`/`→` ±10 s, `Shift+←`/`→` ±1 min, `[`/`]` movimento anterior/próximo.
+Atalhos: `espaço` pausa, `←`/`→` ±10 s, `Shift+←`/`→` ±1 min, `[`/`]` movimento anterior/próximo, `M` lista de movimentos.
 Na linha do tempo, a roda do mouse faz zoom e `Shift+roda` move para os lados.
 
 ## Marcação de movimento no DVR

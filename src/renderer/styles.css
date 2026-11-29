@@ -46,8 +46,9 @@ input.dt.invalid { border-color: var(--live); }
 .bar { flex-wrap: wrap; row-gap: 6px; }
 .jump { margin-left: auto; }
 
+.content { flex: 1; min-height: 0; display: flex; }
 .grid {
-  flex: 1; min-height: 0; display: grid; gap: 4px; padding: 4px; background: #000;
+  flex: 1; min-width: 0; min-height: 0; display: grid; gap: 4px; padding: 4px; background: #000;
   grid-template-columns: repeat(var(--cols, 2), 1fr);
   grid-auto-rows: 1fr;
 }
@@ -154,3 +155,18 @@ dialog .msg.err { color: var(--live); }
   opacity: 0; transition: opacity .2s; pointer-events: none;
 }
 .toast.show { opacity: 1; }
+
+/* lista de movimentos */
+.motion { width: 250px; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
+.motion[hidden] { display: none; }
+.motion-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); }
+.motion-head strong { flex: 1; }
+.motion-head select { order: 3; width: 100%; }
+.motion ul { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.motion li.empty { color: var(--muted); text-align: center; padding: 16px 4px; }
+.motion li.hour { position: sticky; top: -6px; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 600; padding: 2px; }
+.motion li button { display: block; width: 100%; padding: 0; text-align: left; overflow: hidden; }
+.motion li button.current { border-color: var(--accent); }
+.motion img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: fill; background: #000; }
+.motion .info { display: flex; justify-content: space-between; gap: 6px; padding: 4px 8px; }
+.motion .info small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

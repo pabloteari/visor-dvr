@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: http://127.0.0.1:*; connect-src http://127.0.0.1:*; worker-src blob:">
+  <title>Visor DVR (mini)</title>
+  <link rel="stylesheet" href="mini.css">
+</head>
+<body>
+  <video id="video" muted playsinline></video>
+  <div id="state"></div>
+  <div class="tools">
+    <button id="close" title="Fechar a mini janela">✕</button>
+    <select id="camera" title="Câmera"></select>
+    <button id="main" title="Abrir o Visor DVR">⤢</button>
+  </div>
+  <script src="../../node_modules/mpegts.js/dist/mpegts.js"></script>
+  <script src="mini.js"></script>
+</body>
+</html>

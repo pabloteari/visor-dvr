@@ -68,7 +68,7 @@ cat > "$AUTOSTART" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Visor DVR
-Exec="$APP_DIR/visor-dvr"$FLAGS
+Exec="$APP_DIR/visor-dvr"$FLAGS --hidden
 Icon=visor-dvr
 Terminal=false
 X-GNOME-Autostart-enabled=true

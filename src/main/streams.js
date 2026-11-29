@@ -15,13 +15,15 @@ const SPEEDS = [1, 2, 4, 8, 16];
 // e a troca de horário não fica esperando as conexões antigas fecharem.
 const PORTS = 3;
 
+const slot = (s) => `${s.view || 'main'}:${s.channel}`;
+
 class StreamServer {
   constructor(getClient) {
     this.getClient = getClient;
     this.token = crypto.randomBytes(16).toString('hex');
     this.sessions = new Map();
     this.procs = new Set();
-    this.active = new Map(); // canal -> encerrador da conexão em andamento
+    this.active = new Map(); // janela+canal -> encerrador da conexão em andamento
     this.next = 0;
     this.servers = Array.from({ length: PORTS }, () => http.createServer((req, res) => this.handle(req, res)));
   }
@@ -32,12 +34,13 @@ class StreamServer {
     })));
   }
 
-  // opts: { channel, mode: 'live'|'playback', start, quality: 'grid'|'single', lite, speed }
+  // opts: { channel, mode: 'live'|'playback', start, quality: 'grid'|'single', lite, speed, view }
   create(opts) {
     const id = crypto.randomBytes(8).toString('hex');
     const speed = SPEEDS.includes(opts.speed) ? opts.speed : 1;
-    // Cada câmera tem uma conexão por vez: a anterior é encerrada já, sem esperar o player.
-    this.active.get(opts.channel)?.();
+    // Cada câmera tem uma conexão por vez em cada janela (grade e mini janela são independentes):
+    // a anterior é encerrada já, sem esperar o player.
+    this.active.get(slot(opts))?.();
     this.sessions.set(id, { ...opts, speed, created: Date.now() });
     // Sessões nunca abertas expiram em 1 minuto.
     setTimeout(() => {
@@ -110,10 +113,10 @@ class StreamServer {
       if (proc.exitCode === null) proc.kill('SIGKILL');
       download?.destroy();
       if (!res.destroyed) res.destroy();
-      if (this.active.get(s.channel) === stop) this.active.delete(s.channel);
+      if (this.active.get(slot(s)) === stop) this.active.delete(slot(s));
     };
-    this.active.get(s.channel)?.();
-    this.active.set(s.channel, stop);
+    this.active.get(slot(s))?.();
+    this.active.set(slot(s), stop);
     req.on('close', stop);
     res.on('close', stop);
     proc.on('exit', (code, sig) => {

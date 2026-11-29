@@ -1,10 +1,12 @@
 'use strict';
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, powerMonitor } = require('electron');
 const { DahuaClient } = require('./dahua');
 const { StreamServer, SPEEDS } = require('./streams');
 const { exportClips, snapshot, thumbnail } = require('./exporter');
 const config = require('./config');
+const autostart = require('./autostart');
+const { MiniWindow } = require('./mini');
 
 app.setName('Visor DVR');
 // Datas e horas no formato brasileiro, independente do idioma do sistema.
@@ -16,6 +18,7 @@ let streams;
 let win;
 let tray = null;
 let quitting = false;
+const mini = new MiniWindow({ getConfig: () => cfg, saveConfig: config.save });
 
 const getClient = () => {
   if (!client) {
@@ -97,13 +100,27 @@ function createTray() {
     return;
   }
   tray.setToolTip('Visor DVR');
+  updateTrayMenu();
+  tray.on('click', showWindow);
+}
+
+function updateTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir Visor DVR', click: showWindow },
     { label: 'Ao vivo', click: () => { showWindow(); win?.webContents.send('app:live'); } },
+    { label: 'Mini janela', click: () => mini.open() },
     { type: 'separator' },
+    ...(autostart.supported() ? [{
+      label: 'Abrir ao iniciar o computador',
+      type: 'checkbox',
+      checked: autostart.isEnabled(),
+      click: (item) => {
+        try { autostart.setEnabled(item.checked); } catch (e) { dialog.showErrorBox('Visor DVR', e.message); }
+        updateTrayMenu();
+      },
+    }, { type: 'separator' }] : []),
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on('click', showWindow);
 }
 
 function registerIpc() {
@@ -151,7 +168,7 @@ function registerIpc() {
     return out;
   });
 
-  ipcMain.handle('stream:open', (_e, { channel, mode, start, quality, lite, speed }) => {
+  ipcMain.handle('stream:open', (_e, { channel, mode, start, quality, lite, speed, view }) => {
     checkChannel(channel);
     if (!['live', 'playback'].includes(mode)) throw new Error('modo inválido');
     if (mode === 'playback' && !isTime(start)) throw new Error('horário inválido');
@@ -159,8 +176,15 @@ function registerIpc() {
     return streams.create({
       channel, mode, start, quality: quality === 'single' ? 'single' : 'grid', lite: lite === true,
       speed: mode === 'playback' && SPEEDS.includes(speed) ? speed : 1,
+      view: view === 'mini' ? 'mini' : 'main',
     });
   });
+
+  ipcMain.handle('mini:open', (_e, { channel }) => {
+    checkChannel(channel);
+    mini.open(channel);
+  });
+  ipcMain.handle('app:showMain', () => showWindow());
 
   ipcMain.handle('dvr:storage', async (_e, { channels }) => {
     if (!Array.isArray(channels)) throw new Error('canais inválidos');
@@ -234,7 +258,7 @@ function registerIpc() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (win) showWindow(); });
+  app.on('second-instance', () => { if (app.isReady() && cfg) showWindow(); });
   app.on('before-quit', () => { quitting = true; });
 }
 
@@ -244,12 +268,16 @@ app.whenReady().then(async () => {
   streams = new StreamServer(getClient);
   await streams.listen();
   registerIpc();
-  createWindow();
   createTray();
+  // Aberto junto com o computador: fica só no ícone da barra até alguém pedir a janela.
+  if (!(autostart.startedHidden() && tray)) createWindow();
   app.on('activate', showWindow);
+  // Ao acordar o computador, reconecta na hora (sem esperar a imagem congelada ser detectada).
+  powerMonitor.on('resume', () => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:resume');
+  });
 });
 
-app.on('window-all-closed', () => {
-  streams?.close();
-  app.quit();
-});
+// Com o ícone na barra, o app continua aberto mesmo sem janela.
+app.on('window-all-closed', () => { if (!tray || quitting) app.quit(); });
+app.on('will-quit', () => streams?.close());
