@@ -11,78 +11,100 @@
   <header class="bar">
     <div class="mode" id="mode">AO VIVO</div>
     <div class="clock" id="clock">--:--:--</div>
-    <div class="controls">
-      <button data-step="-600" title="Voltar 10 minutos">−10m</button>
-      <button data-step="-60" title="Voltar 1 minuto">−1m</button>
-      <button data-step="-10" title="Voltar 10 segundos">−10s</button>
-      <button id="playPause" class="primary" title="Pausar / continuar (espaço)">⏸</button>
-      <button data-step="10" title="Avançar 10 segundos">+10s</button>
-      <button data-step="60" title="Avançar 1 minuto">+1m</button>
-      <button data-step="600" title="Avançar 10 minutos">+10m</button>
-      <select id="speed" title="Velocidade da reprodução">
-        <option value="1">1×</option>
-        <option value="2">2×</option>
-        <option value="4">4×</option>
-        <option value="8">8×</option>
-        <option value="16">16×</option>
-      </select>
-      <button id="prevEvent" title="Movimento anterior ([)">⟸ mov.</button>
-      <button id="nextEvent" title="Próximo movimento (])">mov. ⟹</button>
-      <button id="goLive" class="live" title="Voltar para o ao vivo">● Ao vivo</button>
-      <select id="liveQuality" title="Qualidade da grade ao vivo">
-        <option value="alta">Ao vivo: alta</option>
-        <option value="leve">Ao vivo: leve</option>
-      </select>
+    <span class="spacer"></span>
+    <div class="brand" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <defs><linearGradient id="brandBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4da3ff"/><stop offset="1" stop-color="#2563d9"/></linearGradient></defs>
+        <rect width="24" height="24" rx="7" fill="url(#brandBg)"/>
+        <rect x="4.5" y="7.5" width="10.5" height="9" rx="2.4" fill="#fff"/>
+        <path d="M16.2 10.9 19 9.1c.4-.25.8 0 .8.45v4.9c0 .45-.4.7-.8.45l-2.8-1.8z" fill="#fff"/>
+        <circle cx="7.4" cy="10.4" r="1.15" fill="#ff453a"/>
+      </svg>
+      <span>Visor <b>DVR</b></span>
     </div>
-    <div class="jump">
+    <select id="liveQuality" title="Qualidade da grade ao vivo">
+      <option value="alta">Ao vivo: alta</option>
+      <option value="leve">Ao vivo: leve</option>
+    </select>
+    <div class="jump group">
       <input class="dt" id="jumpTo" placeholder="dd/mm/aaaa hh:mm:ss" title="Ir para data e hora. Também aceita só hh:mm:ss (usa o dia exibido)">
       <button id="jumpBtn">Ir</button>
     </div>
-    <button id="camsBtn" class="icon" title="Escolher câmeras da grade">▦</button>
-    <button id="settingsBtn" class="icon" title="Configurações">⚙</button>
+    <button id="camsBtn" class="icon" title="Escolher câmeras da grade"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
+    <button id="settingsBtn" class="icon" title="Configurações"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </header>
 
   <div class="content">
     <main id="grid" class="grid"></main>
-    <aside id="motionPanel" class="motion" hidden>
+    <aside id="motionPanel" class="motion card" hidden>
       <div class="motion-head">
         <strong id="motionTitle">Movimentos</strong>
         <select id="motionCam" title="Câmera"></select>
-        <button id="motionClose" title="Fechar a lista">✕</button>
+        <button id="motionClose" class="icon" title="Fechar a lista"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
       </div>
       <ul id="motionList"></ul>
     </aside>
   </div>
 
-  <section class="timeline-wrap">
-    <div class="timeline-head">
-      <button id="dayPrev" title="Dia anterior">◀</button>
-      <input class="dt day" id="day" placeholder="dd/mm/aaaa" title="Dia exibido na linha do tempo (Enter para abrir)">
-      <button id="dayNext" title="Próximo dia">▶</button>
-      <span class="hint">Clique para ir ao horário · arraste para selecionar um recorte · roda do mouse para zoom · <span class="mot-key"></span> movimento</span>
-      <span class="spacer"></span>
-      <span class="hd" id="hdInfo"></span>
-      <button id="motionBtn" title="Lista dos movimentos do dia, com miniaturas (M)">Movimentos</button>
-      <button id="zoomOut" title="Afastar">−</button>
-      <button id="zoomIn" title="Aproximar">+</button>
-      <button id="zoomDay" title="Mostrar o dia inteiro">Dia inteiro</button>
+  <section class="timeline-wrap card">
+    <div class="player">
+      <div class="group day-nav">
+        <button id="dayPrev" title="Dia anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+        <input class="dt day" id="day" placeholder="dd/mm/aaaa" title="Dia exibido na linha do tempo (Enter para abrir)">
+        <button id="dayNext" title="Próximo dia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></svg></button>
+      </div>
+      <div class="group transport">
+        <button data-step="-600" title="Voltar 10 minutos">−10m</button>
+        <button data-step="-60" title="Voltar 1 minuto">−1m</button>
+        <button data-step="-10" title="Voltar 10 segundos">−10s</button>
+        <button id="playPause" class="primary" title="Pausar / continuar (espaço)"><svg class="i when-playing" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg><svg class="i when-paused" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+        <button data-step="10" title="Avançar 10 segundos">+10s</button>
+        <button data-step="60" title="Avançar 1 minuto">+1m</button>
+        <button data-step="600" title="Avançar 10 minutos">+10m</button>
+      </div>
+      <div class="player-right">
+        <select id="speed" title="Velocidade da reprodução">
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+          <option value="8">8×</option>
+          <option value="16">16×</option>
+        </select>
+        <div class="group">
+          <button id="prevEvent" title="Movimento anterior ([)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+          <span class="group-label">Movimento</span>
+          <button id="nextEvent" title="Próximo movimento (])"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></svg></button>
+        </div>
+        <button id="goLive" class="live" title="Voltar para o ao vivo"><span class="dot"></span>Ao vivo</button>
+      </div>
     </div>
     <div class="timeline" id="timelineBox">
       <canvas id="timeline"></canvas>
       <div class="tip" id="tip"><img id="tipImg" alt=""><span id="tipText"></span></div>
     </div>
+    <div class="timeline-foot">
+      <span class="hint">Clique para ir ao horário · arraste para selecionar um recorte · roda do mouse para zoom · <span class="mot-key"></span> movimento</span>
+      <span class="spacer"></span>
+      <span class="hd" id="hdInfo"></span>
+      <button id="motionBtn" title="Lista dos movimentos do dia, com miniaturas (M)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>Movimentos</button>
+      <div class="group">
+        <button id="zoomOut" title="Afastar">−</button>
+        <button id="zoomDay" title="Mostrar o dia inteiro">Dia inteiro</button>
+        <button id="zoomIn" title="Aproximar">+</button>
+      </div>
+    </div>
   </section>
 
-  <section class="cut">
+  <section class="cut card">
     <div class="field">
       <label>Início</label>
       <input class="dt" id="cutStart" placeholder="dd/mm/aaaa hh:mm:ss">
-      <button id="cutStartNow" title="Usar a posição atual">⤓ atual</button>
+      <button id="cutStartNow" title="Usar a posição atual">Usar atual</button>
     </div>
     <div class="field">
       <label>Fim</label>
       <input class="dt" id="cutEnd" placeholder="dd/mm/aaaa hh:mm:ss">
-      <button id="cutEndNow" title="Usar a posição atual">⤓ atual</button>
+      <button id="cutEndNow" title="Usar a posição atual">Usar atual</button>
     </div>
     <div class="field" id="cutLen"></div>
     <div class="field cams" id="cutCams"></div>
@@ -96,7 +118,7 @@
     </div>
     <div class="field">
       <button id="cutDir" class="link" title="Alterar pasta"></button>
-      <button id="cutGo" class="primary">✂ Salvar recorte</button>
+      <button id="cutGo" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8.2 8.4 20 17M8.2 15.6 20 7"/></svg>Salvar recorte</button>
     </div>
     <ul class="jobs" id="jobs"></ul>
   </section>

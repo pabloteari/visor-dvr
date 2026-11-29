@@ -2,7 +2,8 @@
 /* Linha do tempo de um dia: trechos gravados por câmera, posição atual e seleção de recorte.
    Tempos em "segundos ingênuos" (horário do DVR tratado como UTC). */
 
-const TL_COLORS = ['#22c55e', '#eab308', '#06b6d4', '#f97316', '#a855f7', '#ec4899', '#84cc16', '#14b8a6'];
+const TL_COLORS = ['#30d158', '#ffd60a', '#64d2ff', '#ff9f0a', '#bf5af2', '#ff6482', '#a4e65a', '#40c8c0'];
+const TL_FONT = '-apple-system, system-ui, sans-serif';
 const TL_TICKS = [1, 5, 10, 30, 60, 300, 600, 900, 1800, 3600, 7200, 10800];
 const DAY = 86400;
 
@@ -140,56 +141,63 @@ class Timeline {
     const g = c.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    g.fillStyle = '#0c0e12';
-    g.fillRect(0, 0, w, h);
 
     // Escala de horas
     const span = this.v1 - this.v0;
     const step = TL_TICKS.find((s) => (s / span) * w >= 80) || 10800;
-    g.font = '11px ui-monospace, Consolas, monospace';
+    g.font = `11px ${TL_FONT}`;
     g.textBaseline = 'top';
     for (let t = Math.ceil(this.v0 / step) * step; t <= this.v1; t += step) {
       const x = Math.round(this.tToX(t)) + 0.5;
-      g.strokeStyle = '#262b35';
+      g.strokeStyle = 'rgba(255,255,255,.08)';
       g.beginPath(); g.moveTo(x, 16); g.lineTo(x, h); g.stroke();
-      g.fillStyle = '#8b93a3';
+      g.fillStyle = 'rgba(235,235,245,.5)';
       g.fillText(tlFmt(t, step < 60), x + 3, 2);
     }
 
-    // Trechos gravados
+    // Trechos gravados: uma faixa arredondada por câmera, na cor dela.
     const top = 20;
     const rowH = Math.max(6, Math.min(14, Math.floor((h - top - 4) / Math.max(1, this.rows.length)) - 3));
     this.rows.forEach((row, i) => {
       const y = top + i * (rowH + 3);
-      g.fillStyle = '#181c24';
+      g.save();
+      g.beginPath(); g.roundRect(0, y, w, rowH, 4); g.clip();
+      g.fillStyle = 'rgba(255,255,255,.06)';
       g.fillRect(0, y, w, rowH);
       g.fillStyle = row.color;
+      g.globalAlpha = 0.42;
+      // Um caminho só: trechos vizinhos não somam transparência nas emendas.
+      g.beginPath();
       for (const s of row.segs) {
         if (s.end < this.v0 || s.start > this.v1) continue;
         const x0 = Math.max(0, this.tToX(s.start));
         const x1 = Math.min(w, this.tToX(s.end));
-        g.fillRect(x0, y, Math.max(1, x1 - x0), rowH);
+        g.rect(x0, y, Math.max(1, x1 - x0), rowH);
       }
+      g.fill();
+      g.globalAlpha = 1;
       // Movimento: faixa vermelha na metade de baixo da linha da câmera.
-      g.fillStyle = '#ef4444';
+      g.fillStyle = '#ff453a';
       for (const s of row.segs) {
         if (!s.motion || s.end < this.v0 || s.start > this.v1) continue;
         const x0 = Math.max(0, this.tToX(s.start));
         const x1 = Math.min(w, this.tToX(s.end));
         g.fillRect(x0, y + Math.ceil(rowH / 2), Math.max(2, x1 - x0), Math.floor(rowH / 2));
       }
-      g.fillStyle = row.color;
       if (rowH >= 10) {
-        g.fillStyle = 'rgba(0,0,0,.75)';
-        g.font = '10px system-ui, sans-serif';
-        g.fillText(row.name, 4, y + 1);
+        g.font = `600 10px ${TL_FONT}`;
+        g.fillStyle = 'rgba(0,0,0,.6)';
+        g.beginPath(); g.roundRect(2, y + 1, g.measureText(row.name).width + 10, rowH - 2, 4); g.fill();
+        g.fillStyle = '#fff';
+        g.fillText(row.name, 7, y + (rowH - 10) / 2);
       }
+      g.restore();
     });
 
     // Futuro (depois do "agora" do DVR)
     if (this.now != null && this.now < this.v1) {
       const x = Math.max(0, this.tToX(this.now));
-      g.fillStyle = 'rgba(15,17,21,.75)';
+      g.fillStyle = 'rgba(0,0,0,.28)';
       g.fillRect(x, 16, w - x, h - 16);
     }
 
@@ -197,9 +205,9 @@ class Timeline {
     if (this.sel) {
       const x0 = this.tToX(this.sel.a);
       const x1 = this.tToX(this.sel.b);
-      g.fillStyle = 'rgba(59,130,246,.28)';
+      g.fillStyle = 'rgba(10,132,255,.3)';
       g.fillRect(x0, 16, Math.max(2, x1 - x0), h - 16);
-      g.fillStyle = '#3b82f6';
+      g.fillStyle = '#0a84ff';
       g.fillRect(x0 - 1, 16, 2, h - 16);
       g.fillRect(x1 - 1, 16, 2, h - 16);
     }
@@ -207,9 +215,12 @@ class Timeline {
     // Posição atual
     if (this.playhead != null && this.playhead >= this.v0 && this.playhead <= this.v1) {
       const x = Math.round(this.tToX(this.playhead));
-      g.fillStyle = '#ef4444';
-      g.fillRect(x - 1, 14, 2, h - 14);
-      g.beginPath(); g.moveTo(x - 5, 12); g.lineTo(x + 5, 12); g.lineTo(x, 18); g.fill();
+      g.fillStyle = '#fff';
+      g.shadowColor = 'rgba(0,0,0,.7)';
+      g.shadowBlur = 4;
+      g.beginPath(); g.roundRect(x - 1, 14, 2, h - 14, 1); g.fill();
+      g.beginPath(); g.arc(x, 15, 4.5, 0, Math.PI * 2); g.fill();
+      g.shadowBlur = 0;
     }
   }
 }

@@ -15,7 +15,7 @@ Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
 - **Zoom digital**: roda do mouse sobre a câmera aproxima até 8×, arrastar move a imagem, e o botão "1×" volta.
 - **Foto**: o botão 📷 de cada câmera salva o quadro atual em JPG 1920×1080 (ao vivo ou da gravação).
 - **Prévia**: ao passar o mouse na linha do tempo aparece a miniatura daquele horário.
-- **Recorte**: arraste na linha do tempo (ou preencha Início/Fim, ou use "⤓ atual"), marque as câmeras e escolha:
+- **Recorte**: arraste na linha do tempo (ou preencha Início/Fim, ou use "Usar atual"), marque as câmeras e escolha:
   - *arquivos separados*: um MP4 por câmera, *original* (H.265, rápido e sem perda) ou *compatível* (H.264);
   - *vídeo em grade*: um MP4 só (H.264, 1920×1080) com as câmeras lado a lado.
 - **Câmeras da grade** (▦): escolha quais aparecem. Para mudar a ordem, arraste pelo nome da câmera.

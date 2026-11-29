@@ -1,6 +1,6 @@
 'use strict';
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, powerMonitor, nativeTheme } = require('electron');
 const { DahuaClient } = require('./dahua');
 const { StreamServer, SPEEDS } = require('./streams');
 const { exportClips, snapshot, thumbnail } = require('./exporter');
@@ -45,7 +45,13 @@ function createWindow() {
     y: b.y,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#0f1115',
+    // No Mac: fundo translúcido do sistema e botões da janela sobre a barra do app.
+    ...(process.platform === 'darwin' ? {
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 18, y: 20 },
+      vibrancy: 'under-window',
+      backgroundColor: '#00000000',
+    } : { backgroundColor: '#0f1115' }),
     title: 'Visor DVR',
     autoHideMenuBar: true,
     webPreferences: {
@@ -56,6 +62,10 @@ function createWindow() {
     },
   });
   if (b.maximized) win.maximize();
+  const w = win;
+  for (const [event, on] of [['enter-full-screen', true], ['leave-full-screen', false]]) {
+    w.on(event, () => w.webContents.send('app:fullscreen', on));
+  }
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.on('close', (e) => {
     // Lembra tamanho e posição da janela.
@@ -264,6 +274,7 @@ if (!app.requestSingleInstanceLock()) {
 
 app.whenReady().then(async () => {
   if (!app.hasSingleInstanceLock()) return;
+  nativeTheme.themeSource = 'dark'; // a interface é sempre escura, inclusive o fundo translúcido
   cfg = config.load();
   streams = new StreamServer(getClient);
   await streams.listen();

@@ -4,6 +4,14 @@
 const api = window.dvr;
 const $ = (id) => document.getElementById(id);
 
+// No Mac a janela é translúcida e os botões da janela ficam dentro da barra do topo.
+if (api.platform === 'darwin') document.body.classList.add('mac');
+api.onFullScreen((on) => document.body.classList.toggle('fullscreen', on));
+
+const ICON_ATTRS = 'class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+const ICON_MINI = `<svg ${ICON_ATTRS}><rect x="3.5" y="5" width="17" height="14" rx="3"/><rect x="12" y="12" width="6" height="4.5" rx="1" fill="currentColor"/></svg>`;
+const ICON_SNAP = `<svg ${ICON_ATTRS}><path d="M4 9.5A2.5 2.5 0 0 1 6.500 7h1.2l1.4-2h5.800l1.400 2h1.200A2.500 2.500 0 0 1 20 9.500v7a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 16.500z"/><circle cx="12" cy="13" r="3.2"/></svg>`;
+
 // Ao trocar de horário, a conexão antiga é fechada de propósito e o mpegts.js avisa "Early-EOF".
 window.addEventListener('unhandledrejection', (e) => {
   if (/Early-EOF/.test(e.reason?._message || '')) e.preventDefault();
@@ -135,8 +143,8 @@ function buildGrid() {
     el.innerHTML = '<video muted playsinline></video><div class="state"></div>' +
       '<div class="name" draggable="true" title="Arraste para mudar a ordem"></div>' +
       '<div class="tools"><button class="zoomLabel" title="Zoom (roda do mouse). Clique para voltar a 1×">1×</button>' +
-      '<button class="mini" title="Mini janela: esta câmera ao vivo, sempre por cima">⧉</button>' +
-      '<button class="snap" title="Salvar foto deste quadro">📷</button></div>';
+      `<button class="mini" title="Mini janela: esta câmera ao vivo, sempre por cima">${ICON_MINI}</button>` +
+      `<button class="snap" title="Salvar foto deste quadro">${ICON_SNAP}</button></div>`;
     el.querySelector('.name').textContent = chName(ch);
     grid.appendChild(el);
     const video = el.querySelector('video');
@@ -442,7 +450,7 @@ function updateModeUi() {
   m.className = 'mode' + (S.paused ? ' paused' : S.mode === 'playback' ? ' playback' : '');
   const sp = S.mode === 'playback' && !S.paused && S.pbSpeed > 1 ? ` ${S.pbSpeed}×` : '';
   m.textContent = S.paused ? 'PAUSADO' : S.mode === 'live' ? 'AO VIVO' : 'GRAVAÇÃO' + sp;
-  $('playPause').textContent = S.paused ? '▶' : '⏸';
+  $('playPause').classList.toggle('is-paused', S.paused);
   $('goLive').disabled = S.mode === 'live' && !S.paused;
 }
 

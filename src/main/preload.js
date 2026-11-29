@@ -2,6 +2,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('dvr', {
+  platform: process.platform,
+  onFullScreen: (fn) => ipcRenderer.on('app:fullscreen', (_e, on) => fn(on)),
   getConfig: () => ipcRenderer.invoke('config:get'),
   testConfig: (c) => ipcRenderer.invoke('config:test', c),
   setConfig: (c) => ipcRenderer.invoke('config:set', c),
