@@ -7,6 +7,7 @@ const { exportClips, snapshot, thumbnail } = require('./exporter');
 const config = require('./config');
 const autostart = require('./autostart');
 const { MiniWindow } = require('./mini');
+const { findDvr, probe } = require('./discovery');
 
 app.setName('Visor DVR');
 // Datas e horas no formato brasileiro, independente do idioma do sistema.
@@ -27,6 +28,61 @@ const getClient = () => {
   }
   return client;
 };
+
+// --- DVR que muda de IP ---
+// Guarda a identificação do DVR (realm, lido sem senha, e número de série) e, se o endereço salvo
+// parar de responder ou passar a ser outro aparelho, procura o DVR nas redes locais.
+const NET_ERR = /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|EHOSTDOWN|ECONNRESET|tempo esgotado|não suportada|senha incorretos/i;
+let relocating = null;
+let lastScan = 0;
+
+async function rememberDvr() {
+  try {
+    const realm = await probe(cfg.host, 3000);
+    const serial = (await getClient().systemInfo()).serialNumber || null;
+    if (!realm || !serial) return;
+    if (cfg.dvrId?.realm === realm && cfg.dvrId?.serial === serial) return;
+    cfg.dvrId = { realm, serial };
+    config.save(cfg);
+  } catch { /* tenta na próxima conexão */ }
+}
+
+// O endereço salvo ainda é o nosso DVR? (sem senha: só compara o realm)
+async function hostIsOurs() {
+  const realm = await probe(cfg.host, 2500);
+  if (!realm) return false;
+  return !cfg.dvrId?.realm || realm === cfg.dvrId.realm;
+}
+
+function relocate({ force = false } = {}) {
+  if (relocating) return relocating;
+  if (!force && Date.now() - lastScan < 45000) return Promise.resolve(false);
+  lastScan = Date.now();
+  relocating = (async () => {
+    if (!cfg.pass) return false;
+    const found = await findDvr({ id: cfg.dvrId || {}, lastHost: cfg.host, user: cfg.user, pass: cfg.pass });
+    if (!found) { console.error('[busca] DVR não encontrado na rede'); return false; }
+    const changed = found.host !== cfg.host;
+    cfg.host = found.host;
+    cfg.dvrId = { realm: found.realm, serial: found.serial };
+    config.save(cfg);
+    if (changed) {
+      console.log('[busca] DVR encontrado em', found.host);
+      client = null;
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:hostChanged', found.host);
+    }
+    return changed;
+  })().catch((e) => { console.error('[busca]', e.message); return false; }).finally(() => { relocating = null; });
+  return relocating;
+}
+
+// Vigia: a cada 20 s confere (sem senha) se o DVR continua no endereço salvo.
+function startWatchdog() {
+  setInterval(async () => {
+    if (!cfg.host || relocating) return;
+    if (!(await hostIsOurs())) relocate();
+  }, 20000).unref();
+}
 
 // --- validação de entrada vinda da interface ---
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -150,13 +206,32 @@ function registerIpc() {
     const next = { ...cfg, host: c.host, user: String(c.user || 'admin') };
     if (c.pass) next.pass = String(c.pass);
     if (typeof c.outDir === 'string' && c.outDir) next.outDir = c.outDir;
+    if (next.host !== cfg.host) next.dvrId = null; // outro DVR (ou outro endereço digitado à mão)
     config.save(next);
     cfg = next;
     client = null;
+    rememberDvr();
     return true;
   });
 
-  ipcMain.handle('dvr:info', () => getClient().deviceInfo());
+  // Ao abrir: se o DVR não responde no endereço salvo (ou é outro aparelho), procura e tenta de novo.
+  ipcMain.handle('dvr:info', async () => {
+    try {
+      if (cfg.host && cfg.dvrId && !(await hostIsOurs())) throw new Error('tempo esgotado: outro aparelho no endereço');
+      const info = await getClient().deviceInfo();
+      rememberDvr();
+      return info;
+    } catch (e) {
+      if (!cfg.host || !NET_ERR.test(e.message) || !(await relocate({ force: true }))) throw e;
+      const info = await getClient().deviceInfo();
+      rememberDvr();
+      return info;
+    }
+  });
+  ipcMain.handle('dvr:find', async () => {
+    await relocate({ force: true });
+    return cfg.host;
+  });
   ipcMain.handle('dvr:now', () => getClient().currentTime());
 
   ipcMain.handle('dvr:recordings', async (_e, { channels, start, end }) => {
@@ -280,11 +355,13 @@ app.whenReady().then(async () => {
   await streams.listen();
   registerIpc();
   createTray();
+  startWatchdog();
   // Aberto junto com o computador: fica só no ícone da barra até alguém pedir a janela.
   if (!(autostart.startedHidden() && tray)) createWindow();
   app.on('activate', showWindow);
   // Ao acordar o computador, reconecta na hora (sem esperar a imagem congelada ser detectada).
   powerMonitor.on('resume', () => {
+    lastScan = 0; // a rede pode ter voltado com outro IP
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:resume');
   });
 });

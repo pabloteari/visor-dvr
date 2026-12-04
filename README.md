@@ -28,6 +28,10 @@ Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
 - **Mini janela** (⧉ na câmera, ou no menu do ícone): uma câmera ao vivo, sempre por cima dos outros programas.
 - **Abrir ao iniciar o computador** (menu do ícone, no app instalado): abre escondido, só no ícone da barra.
 - Ao **acordar** o computador, as câmeras reconectam na hora.
+- **Acha o DVR sozinho quando o IP muda** (ex.: depois de uma queda da internet). O app guarda a identificação do DVR
+  (o código que ele mostra sem senha e o número de série). A cada 20 s confere se o DVR continua no endereço salvo e,
+  se não estiver, procura nas redes locais do computador (Wi-Fi e cabo, sem VPN nem Docker). A senha só é enviada a
+  aparelhos que se identificam como DVR Dahua/Intelbras. Mesmo assim, o ideal é reservar um IP fixo para o DVR no roteador.
 - O app **lembra** a janela, a qualidade, a velocidade, a ordem das câmeras, a pasta e o último recorte.
 
 Atalhos: `espaço` pausa, `←`/`→` ±10 s, `Shift+←`/`→` ±1 min, `[`/`]` movimento anterior/próximo, `M` lista de movimentos.

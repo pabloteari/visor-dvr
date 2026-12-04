@@ -69,7 +69,8 @@ app.whenReady().then(async () => {
       const b = await js('__visor.position()');
       const rate = (b - a) / ((Date.now() - ta) / 1000);
       s = await state();
-      check(`velocidade ${x}x`, s.speed === x && rate > x * 0.6 && rate < x * 1.4 && s.tiles.every((t) => t.ready >= 2), `ritmo medido ${rate.toFixed(1)}x`);
+      check(`velocidade ${x}x`, s.speed === x && rate > x * 0.6 && rate < x * 1.4 && s.tiles.every((t) => t.ready >= 2),
+        `ritmo medido ${rate.toFixed(1)}x, speed=${s.speed}, telas=${JSON.stringify(s.tiles)}`);
       await shot(win, `03-velocidade-${x}x.png`);
     }
     await js(`__visor.setSpeed(1)`);

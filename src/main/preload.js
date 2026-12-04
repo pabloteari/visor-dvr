@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('dvr', {
   onVisibility: (fn) => ipcRenderer.on('app:visibility', (_e, visible) => fn(visible)),
   onGoLive: (fn) => ipcRenderer.on('app:live', () => fn()),
   onResume: (fn) => ipcRenderer.on('app:resume', () => fn()),
+  onHostChanged: (fn) => ipcRenderer.on('app:hostChanged', (_e, host) => fn(host)),
+  findDvr: () => ipcRenderer.invoke('dvr:find'),
   openMini: (q) => ipcRenderer.invoke('mini:open', q),
   showMain: () => ipcRenderer.invoke('app:showMain'),
   onMiniChannel: (fn) => ipcRenderer.on('mini:channel', (_e, ch) => fn(ch)),

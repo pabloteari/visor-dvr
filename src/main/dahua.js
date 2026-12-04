@@ -103,6 +103,10 @@ class DahuaClient {
     return body;
   }
 
+  async systemInfo() {
+    return parseKv(await this.getText('/cgi-bin/magicBox.cgi?action=getSystemInfo'));
+  }
+
   async deviceInfo() {
     const type = parseKv(await this.getText('/cgi-bin/magicBox.cgi?action=getDeviceType')).type || '';
     const titles = parseKv(await this.getText('/cgi-bin/configManager.cgi?action=getConfig&name=ChannelTitle'));

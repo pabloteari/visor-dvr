@@ -901,6 +901,13 @@ api.onResume(() => {
   if (S.day === dayOf(dvrNow())) refreshToday();
 });
 
+// O DVR mudou de IP e foi achado: reconecta tudo no endereço novo.
+api.onHostChanged((host) => {
+  toast(`DVR encontrado no endereço ${host}. Reconectando…`, 5000);
+  const wasPaused = S.paused;
+  init().then(() => { if (wasPaused && !S.paused) togglePause(); });
+});
+
 // Ganchos para o teste automatizado (scripts/smoke.js).
 window.__visor = {
   S, seek, goLive, togglePause, toggleSingle, setCut, runCut, position, fmt, parseBr,
