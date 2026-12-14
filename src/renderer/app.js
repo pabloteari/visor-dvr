@@ -871,7 +871,7 @@ $('cutFormat').value = pref.get('cutFormat', 'original') === 'compativel' ? 'com
 $('cutFormat').onchange = () => pref.set('cutFormat', $('cutFormat').value);
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open) return;
+  if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open || $('dvrPanel').open) return;
   if (e.code === 'Space') { e.preventDefault(); togglePause(); }
   else if (e.key === 'ArrowLeft') step(e.shiftKey ? -60 : -10);
   else if (e.key === 'ArrowRight') step(e.shiftKey ? 60 : 10);
@@ -906,6 +906,36 @@ api.onHostChanged((host) => {
   toast(`DVR encontrado no endereço ${host}. Reconectando…`, 5000);
   const wasPaused = S.paused;
   init().then(() => { if (wasPaused && !S.paused) togglePause(); });
+});
+
+// Eventos do DVR em tempo real: marca a câmera com movimento agora, ou com problema.
+const liveMarks = new Map();
+api.onDvrEvent((ev) => {
+  const t = S.tiles.get(ev.channel);
+  if (!t) return;
+  let badge = t.el.querySelector('.alarm');
+  if (!badge) { badge = document.createElement('div'); badge.className = 'alarm'; t.el.appendChild(badge); }
+  const cls = ev.code === 'VideoMotion' ? 'motion-now' : 'problem';
+  if (ev.action === 'Start') {
+    badge.textContent = ev.code === 'VideoMotion' ? 'MOVIMENTO' : ev.code === 'VideoBlind' ? 'TAMPADA' : 'SEM SINAL';
+    t.el.classList.add(cls);
+    clearTimeout(liveMarks.get(`${ev.channel}:${cls}`));
+    // Se o DVR não mandar o "Stop", tira a marca sozinho depois de 1 min.
+    liveMarks.set(`${ev.channel}:${cls}`, setTimeout(() => t.el.classList.remove(cls), 60000));
+  } else {
+    t.el.classList.remove(cls);
+  }
+});
+
+// Clique num aviso: abre a câmera naquele momento (3 s antes) ou ao vivo, se acabou de acontecer.
+api.onOpenAt(({ channel, t }) => {
+  if (!S.channels.length) return;
+  if (!S.shown.includes(channel)) applyShown([...S.shown, channel]);
+  S.single = channel;
+  layoutGrid();
+  syncCutCams();
+  if (t == null || dvrNow() - t < 20) goLive();
+  else seek(Math.max(dayOf(t), t - 3));
 });
 
 // Ganchos para o teste automatizado (scripts/smoke.js).

@@ -8,6 +8,9 @@ const config = require('./config');
 const autostart = require('./autostart');
 const { MiniWindow } = require('./mini');
 const { findDvr, probe } = require('./discovery');
+const { EventListener } = require('./events');
+const { Alerts } = require('./alerts');
+const dvrset = require('./dvrsettings');
 
 app.setName('Visor DVR');
 // Datas e horas no formato brasileiro, independente do idioma do sistema.
@@ -20,6 +23,10 @@ let win;
 let tray = null;
 let quitting = false;
 const mini = new MiniWindow({ getConfig: () => cfg, saveConfig: config.save });
+let channelNames = {};
+// Senha de administrador digitada no painel quando o app usa um usuário só de visualização.
+// Fica só na memória enquanto o app estiver aberto (nunca é salva).
+let adminCreds = null;
 
 const getClient = () => {
   if (!client) {
@@ -69,6 +76,7 @@ function relocate({ force = false } = {}) {
     if (changed) {
       console.log('[busca] DVR encontrado em', found.host);
       client = null;
+      events?.restart();
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:hostChanged', found.host);
     }
     return changed;
@@ -83,6 +91,45 @@ function startWatchdog() {
     if (!(await hostIsOurs())) relocate();
   }, 20000).unref();
 }
+
+// --- eventos em tempo real, avisos e ajustes do DVR ---
+let events = null;
+let alerts = null;
+
+function openAt(channel, t) {
+  showWindow();
+  win?.webContents.send('app:openAt', { channel, t });
+}
+
+function startEvents() {
+  alerts = new Alerts({
+    getClient, getConfig: () => cfg, saveConfig: config.save, names: () => channelNames, onClick: openAt,
+  });
+  events = new EventListener(getClient);
+  events.on('event', (ev) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('dvr:event', ev);
+    alerts.handle(ev).catch((e) => console.error('[avisos]', e.message));
+  });
+  events.on('status', (st) => {
+    eventsStatus = st;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('dvr:eventsStatus', st);
+  });
+  events.start();
+}
+let eventsStatus = { connected: false };
+
+const adminClient = () => (adminCreds ? new DahuaClient({ host: cfg.host, ...adminCreds }) : getClient());
+const isForbidden = (e) => e?.status === 403 || /DVR respondeu 403|senha incorretos/.test(e?.message || '');
+// Ações que mudam o DVR: com usuário sem permissão, pede a senha de administrador na tela.
+async function asAdmin(fn) {
+  try {
+    return await fn(adminClient());
+  } catch (e) {
+    if (isForbidden(e)) throw new Error('ADMIN_REQUIRED');
+    throw e;
+  }
+}
+const strip = (o) => { if (o && typeof o === 'object') delete o._raw; return o; };
 
 // --- validação de entrada vinda da interface ---
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -210,6 +257,8 @@ function registerIpc() {
     config.save(next);
     cfg = next;
     client = null;
+    adminCreds = null;
+    events?.restart();
     rememberDvr();
     return true;
   });
@@ -219,15 +268,91 @@ function registerIpc() {
     try {
       if (cfg.host && cfg.dvrId && !(await hostIsOurs())) throw new Error('tempo esgotado: outro aparelho no endereço');
       const info = await getClient().deviceInfo();
+      channelNames = Object.fromEntries(info.channels.map((c) => [c.channel, c.name]));
       rememberDvr();
       return info;
     } catch (e) {
       if (!cfg.host || !NET_ERR.test(e.message) || !(await relocate({ force: true }))) throw e;
       const info = await getClient().deviceInfo();
+      channelNames = Object.fromEntries(info.channels.map((c) => [c.channel, c.name]));
       rememberDvr();
       return info;
     }
   });
+  // ---- ajustes do DVR ----
+  ipcMain.handle('dvrset:channel', async (_e, { channel }) => {
+    checkChannel(channel);
+    return strip(await dvrset.readChannel(adminClient(), channel));
+  });
+  ipcMain.handle('dvrset:saveChannel', (_e, { channel, model }) => {
+    checkChannel(channel);
+    if (!model || typeof model !== 'object') throw new Error('ajuste inválido');
+    return asAdmin(async (c) => {
+      const r = await dvrset.writeChannel(c, channel, model, channelNames[channel]);
+      return { changed: Boolean(r.entry), model: strip(r.model) };
+    });
+  });
+  ipcMain.handle('dvrset:general', async () => {
+    const g = strip(await dvrset.readGeneral(adminClient()).catch(async (e) => {
+      // Usuário de visualização pode não ter acesso à lista de usuários: mostra o resto mesmo assim.
+      if (!isForbidden(e)) throw e;
+      const c = adminClient();
+      return { now: await c.currentTime(), users: null, ntp: null, p2p: null, limited: true };
+    }));
+    g.appUser = cfg.user;
+    g.adminUnlocked = Boolean(adminCreds);
+    return g;
+  });
+  ipcMain.handle('dvrset:ntp', (_e, o) => asAdmin((c) => dvrset.setNtp(c, o || {})));
+  ipcMain.handle('dvrset:p2p', (_e, { enable }) => asAdmin((c) => dvrset.setP2p(c, enable === true)));
+  ipcMain.handle('dvrset:clock', () => asAdmin((c) => dvrset.syncClock(c)));
+  ipcMain.handle('dvrset:reboot', () => asAdmin(async (c) => {
+    await dvrset.reboot(c);
+    // O DVR leva ~1 a 2 min para voltar; a busca e o vigia reconectam sozinhos.
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('dvr:rebooting');
+  }));
+  ipcMain.handle('dvrset:log', (_e, { day }) => {
+    if (!isTime(day)) throw new Error('dia inválido');
+    return asAdmin((c) => dvrset.readLog(c, Math.floor(day / 86400) * 86400));
+  });
+  ipcMain.handle('dvrset:journal', () => dvrset.journal());
+  ipcMain.handle('dvrset:undo', (_e, { id }) => asAdmin((c) => dvrset.undo(c, String(id))));
+  ipcMain.handle('dvrset:addViewer', (_e, { name, password, use }) => asAdmin(async (c) => {
+    await dvrset.addViewer(c, { name, password, channels: Object.keys(channelNames).length || 8 });
+    if (use === true) {
+      // O app passa a usar o usuário novo. A senha de admin fica só na memória, para o painel.
+      adminCreds = { user: cfg.user, pass: cfg.pass };
+      cfg = { ...cfg, user: name, pass: password };
+      config.save(cfg);
+      client = null;
+      events?.restart();
+    }
+    return true;
+  }));
+  ipcMain.handle('dvrset:deleteUser', (_e, { name }) => {
+    if (name === cfg.user) throw new Error('Esse é o usuário que o app está usando');
+    return asAdmin((c) => dvrset.deleteUser(c, String(name)));
+  });
+  // Confere a senha de administrador digitada e guarda só na memória.
+  ipcMain.handle('dvrset:unlock', async (_e, { user, pass }) => {
+    if (typeof user !== 'string' || typeof pass !== 'string' || !user || !pass) throw new Error('Informe usuário e senha');
+    const c = new DahuaClient({ host: cfg.host, user, pass });
+    const g = await dvrset.readGeneral(c).catch((e) => { throw new Error(isForbidden(e) ? 'Esse usuário não é administrador' : e.message); });
+    const me = g.users.find((u) => u.name === user);
+    if (!me || me.group !== 'admin') throw new Error('Esse usuário não é administrador');
+    adminCreds = { user, pass };
+    return true;
+  });
+
+  // ---- avisos ----
+  ipcMain.handle('alerts:get', () => ({ settings: alerts.settings, status: eventsStatus }));
+  ipcMain.handle('alerts:set', (_e, s) => alerts.set(s));
+  ipcMain.handle('alerts:test', async (_e, { channel }) => {
+    checkChannel(channel);
+    const t = await getClient().currentTime().catch(() => null);
+    return alerts.notify({ channel, t, title: 'Aviso de teste' });
+  });
+
   ipcMain.handle('dvr:find', async () => {
     await relocate({ force: true });
     return cfg.host;
@@ -356,6 +481,7 @@ app.whenReady().then(async () => {
   registerIpc();
   createTray();
   startWatchdog();
+  startEvents();
   // Aberto junto com o computador: fica só no ícone da barra até alguém pedir a janela.
   if (!(autostart.startedHidden() && tray)) createWindow();
   app.on('activate', showWindow);
@@ -368,4 +494,4 @@ app.whenReady().then(async () => {
 
 // Com o ícone na barra, o app continua aberto mesmo sem janela.
 app.on('window-all-closed', () => { if (!tray || quitting) app.quit(); });
-app.on('will-quit', () => streams?.close());
+app.on('will-quit', () => { events?.stop(); streams?.close(); });

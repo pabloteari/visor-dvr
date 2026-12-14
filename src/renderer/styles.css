@@ -228,6 +228,58 @@ dialog .msg.err { color: var(--live); }
   opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- ajustes do DVR ---------- */
+dialog.wide { width: min(1080px, 94vw); max-height: 92vh; padding: 16px 20px 18px; overflow: hidden; display: none; }
+dialog.wide[open] { display: flex; flex-direction: column; }
+.panel-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.panel-head h2 { margin: 0; }
+.tabs > button.on { background: var(--accent); color: #fff; }
+.pane { overflow-y: auto; min-height: 0; flex: 1; padding-right: 4px; }
+.pane h3 { margin: 16px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pane-bar, .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.pane .group > button.on { background: var(--glass-hover); }
+.cam-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 18px; margin-top: 8px; }
+.cam-body.busy { opacity: .5; pointer-events: none; }
+.photo { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+.photo img, .photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.photo canvas { cursor: crosshair; }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0; }
+dialog label.slider { flex-direction: row; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--text); }
+label.slider span { width: 110px; flex: none; }
+label.slider input[type="range"] { flex: 1; height: 20px; padding: 0; background: none; border: none; box-shadow: none; accent-color: var(--accent); }
+label.slider output { width: 42px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+dialog label.check { flex-direction: row; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--text); font-size: 13px; }
+.covers { list-style: none; display: flex; gap: 10px; margin: 0; padding: 0; font-size: 12px; }
+.covers .muted, .list .muted { color: var(--muted); }
+.cam-right .actions { margin-top: 18px; }
+.status { padding: 6px 12px; border-radius: 999px; display: inline-block; background: rgba(255,214,10,.14); color: var(--warn); font-size: 12px; }
+.status.ok { background: rgba(48,209,88,.14); color: var(--ok); }
+.al-cams { margin: 10px 0; }
+.al-cams .row { display: grid; grid-template-columns: 1.6fr 110px 150px 70px; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; }
+.al-cams .row:nth-child(odd) { background: var(--glass); }
+.al-cams .row.head { color: var(--muted); font-size: 12px; background: none; }
+.al-cams label { margin: 0; flex-direction: row; }
+input.hhmm { width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+input.hhmm.invalid { border-color: var(--live); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.list li { display: flex; align-items: baseline; gap: 12px; padding: 6px 10px; border-radius: 10px; background: var(--glass); }
+.list li small { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list li .when { font-variant-numeric: tabular-nums; color: var(--muted); width: 82px; flex: none; }
+.list li.err { color: var(--live); }
+.list li button { height: 22px; }
+.list.log { max-height: 46vh; overflow-y: auto; }
+.unlock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
+  background: rgba(10,132,255,.12); border: 1px solid rgba(10,132,255,.35); }
+.unlock[hidden] { display: none; }
+button.danger { color: #ff8079; border-color: rgba(255,69,58,.35); }
+/* movimento agora: contorno vermelho na câmera */
+.tile.motion-now::after { box-shadow: inset 0 0 0 2px var(--live), 0 0 0 0 transparent; }
+.tile .alarm { position: absolute; z-index: 1; left: 9px; top: 9px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  background: rgba(255,69,58,.85); color: #fff; display: none; }
+.tile.motion-now .alarm { display: block; }
+.tile.problem .alarm { display: block; background: rgba(255,214,10,.9); color: #000; }
+@media (max-width: 900px) { .cam-body { grid-template-columns: 1fr; } }
+
 /* janela baixa: o espaço vai para o vídeo */
 @media (max-height: 760px) {
   body { gap: 6px; padding-bottom: 6px; }

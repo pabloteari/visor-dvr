@@ -77,7 +77,8 @@ app.whenReady().then(async () => {
     await sleep(6000);
 
     // 5. Movimento
-    const starts = await js(`__visor.motionStarts()`);
+    // Um movimento longe da meia-noite (o teste volta 2 min antes dele).
+    const starts = (await js(`__visor.motionStarts()`)).filter((t) => t - Math.floor(t / 86400) * 86400 > 600);
     check('movimentos marcados na linha do tempo', starts.length > 0, `${starts.length} trechos`);
     if (starts.length) {
       await js(`__visor.seek(${starts[0] - 120})`);

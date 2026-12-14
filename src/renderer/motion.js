@@ -145,7 +145,7 @@
   $('motionCam').onchange = () => { $('motionList').scrollTop = 0; render(); };
   document.addEventListener('recs:changed', render);
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open) return;
+    if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open || $('dvrPanel').open) return;
     if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) show($('motionPanel').hidden);
   });
 

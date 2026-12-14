@@ -31,6 +31,7 @@
       <button id="jumpBtn">Ir</button>
     </div>
     <button id="camsBtn" class="icon" title="Escolher câmeras da grade"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
+    <button id="dvrBtn" class="icon" title="Ajustes do DVR: câmeras, avisos, relógio, usuários e histórico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 4.5 6.5v5c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9v-5z"/><path d="m9 12 2 2 4-4"/></svg></button>
     <button id="settingsBtn" class="icon" title="Configurações"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </header>
 
@@ -149,11 +150,140 @@
     </form>
   </dialog>
 
+  <dialog id="dvrPanel" class="wide">
+    <div class="panel-head">
+      <h2>Ajustes do DVR</h2>
+      <nav class="tabs group">
+        <button data-tab="cam">Câmeras</button>
+        <button data-tab="alerts">Avisos</button>
+        <button data-tab="dvr">DVR</button>
+        <button data-tab="hist">Histórico</button>
+      </nav>
+      <span class="spacer"></span>
+      <button id="dvrClose" class="icon" title="Fechar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+    </div>
+
+    <div id="dvrUnlock" class="unlock" hidden>
+      <span>O app está usando um usuário só de visualização. Para mudar o DVR, informe um administrador (fica só na memória até fechar o app):</span>
+      <input id="dvrUnlockUser" value="admin" placeholder="usuário">
+      <input id="dvrUnlockPass" type="password" placeholder="senha" autocomplete="off">
+      <button id="dvrUnlockGo" class="primary">Liberar</button>
+      <span class="msg" id="dvrUnlockMsg"></span>
+    </div>
+
+    <section class="pane" data-pane="cam">
+      <div class="pane-bar">
+        <select id="dvrCam" title="Câmera"></select>
+        <div class="group">
+          <button id="dvrToolMotion" class="on" title="Desenhar a área onde o movimento conta">Área de movimento</button>
+          <button id="dvrToolCover" title="Tampar partes da imagem (privacidade)">Privacidade</button>
+        </div>
+        <button id="dvrPhotoRefresh" title="Atualizar a foto da câmera">Atualizar foto</button>
+        <span class="spacer"></span>
+        <span class="msg" id="dvrCamMsg"></span>
+      </div>
+      <div class="cam-body" id="dvrCamBody">
+        <div class="cam-left">
+          <div class="photo"><img id="dvrPhoto" alt=""><canvas id="dvrCanvas"></canvas></div>
+          <p class="hint" id="dvrToolHint">Clique e arraste para marcar ou desmarcar onde o movimento conta.</p>
+          <div class="pane-bar">
+            <button id="dvrAreaAll">Marcar tudo</button>
+            <button id="dvrAreaNone">Limpar</button>
+            <span class="spacer"></span>
+            <ul id="dvrCovers" class="covers"></ul>
+          </div>
+        </div>
+        <div class="cam-right">
+          <h3>Imagem</h3>
+          <div id="dvrColor"></div>
+          <h3>Movimento</h3>
+          <label class="check"><input type="checkbox" id="dvrMotionOn"> Detectar movimento</label>
+          <label class="slider"><span>Sensibilidade</span><input type="range" id="dvrSens" min="0" max="100"><output id="dvrSensOut"></output></label>
+          <div id="dvrSmartBox">
+            <label class="check" title="O DVR analisa a imagem e só conta como movimento o que parece pessoa ou veículo"><input type="checkbox" id="dvrSmartOn"> Detecção inteligente</label>
+            <div class="inline">
+              <label class="check"><input type="checkbox" id="dvrSmartHuman"> pessoas</label>
+              <label class="check"><input type="checkbox" id="dvrSmartVehicle"> veículos</label>
+              <select id="dvrSmartLevel" title="Sensibilidade da detecção inteligente">
+                <option value="Low">baixa</option><option value="Middle">média</option><option value="High">alta</option>
+              </select>
+            </div>
+          </div>
+          <label class="slider" title="Quantos segundos antes do movimento entram na gravação marcada"><span>Gravar antes</span><input type="range" id="dvrPre" min="0" max="30"><output id="dvrPreOut"></output></label>
+          <h3>Problemas</h3>
+          <label class="check"><input type="checkbox" id="dvrBlind"> Detectar câmera tampada ou escura</label>
+          <label class="check"><input type="checkbox" id="dvrLoss"> Detectar câmera sem sinal</label>
+          <div class="actions">
+            <button id="dvrCamUndo" disabled>Descartar</button>
+            <button id="dvrCamSave" class="primary" disabled>Salvar no DVR</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="alerts" hidden>
+      <p class="status" id="alStatus"></p>
+      <label class="check"><input type="checkbox" id="alOn"> Mostrar avisos no computador (também com o app escondido no ícone da barra)</label>
+      <div class="inline">
+        <span>Avisos de movimento</span>
+        <select id="alMode"><option value="always">a qualquer hora</option><option value="range">só entre</option></select>
+        <span id="alRange" class="inline"><input class="hhmm" id="alFrom" placeholder="hh:mm" maxlength="5"> e <input class="hhmm" id="alTo" placeholder="hh:mm" maxlength="5"></span>
+        <span>· no máximo um a cada</span>
+        <select id="alCool"><option value="15">15 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="900">15 min</option></select>
+        <span>por câmera</span>
+      </div>
+      <div class="al-cams">
+        <div class="row head"><span>Câmera</span><span>Movimento</span><span>Tampada / sem sinal</span><span></span></div>
+        <div id="alCams"></div>
+      </div>
+      <p class="hint">Clique no aviso para abrir a câmera naquele momento. Avisos de câmera tampada ou sem sinal: no máximo um a cada 30 min.</p>
+    </section>
+
+    <section class="pane" data-pane="dvr" hidden>
+      <p class="msg" id="dvrGenMsg"></p>
+      <h3>Relógio</h3>
+      <div class="inline"><span id="dvrClock"></span><button id="dvrClockSync">Acertar com o computador</button></div>
+      <div class="inline">
+        <label class="check"><input type="checkbox" id="dvrNtp"> Acertar sozinho pela internet</label>
+        <input id="dvrNtpAddr" placeholder="a.ntp.br" title="Servidor de horário">
+      </div>
+      <div id="dvrP2pRow">
+        <h3>Nuvem Intelbras</h3>
+        <label class="check" title="É o que permite o app oficial da Intelbras acessar o DVR de fora de casa"><input type="checkbox" id="dvrP2p"> Acesso pela nuvem da Intelbras (app oficial fora de casa)</label>
+      </div>
+      <h3>Usuários</h3>
+      <ul id="dvrUsers" class="list"></ul>
+      <div class="inline">
+        <span>Novo usuário só de visualização:</span>
+        <input id="dvrViewerName" placeholder="nome (ex.: visor)" value="visor">
+        <input id="dvrViewerPass" type="password" placeholder="senha (8+, letras e números)" autocomplete="new-password">
+        <label class="check" title="O app passa a usar esse usuário, que não consegue mudar nada no DVR"><input type="checkbox" id="dvrViewerUse" checked> usar no app</label>
+        <button id="dvrViewerAdd">Criar</button>
+      </div>
+      <h3>Manutenção</h3>
+      <button id="dvrReboot" class="danger">Reiniciar o DVR</button>
+    </section>
+
+    <section class="pane" data-pane="hist" hidden>
+      <h3>Alterações feitas pelo app</h3>
+      <ul id="dvrJournal" class="list"></ul>
+      <div class="inline">
+        <h3>Registro do DVR</h3>
+        <span class="spacer"></span>
+        <input class="dt day" id="dvrLogDay" placeholder="dd/mm/aaaa">
+        <select id="dvrLogKind"></select>
+        <button id="dvrLogGo">Ver</button>
+      </div>
+      <ul id="dvrLog" class="list log"></ul>
+    </section>
+  </dialog>
+
   <div class="toast" id="toast"></div>
 
   <script src="../../node_modules/mpegts.js/dist/mpegts.js"></script>
   <script src="timeline.js"></script>
   <script src="app.js"></script>
   <script src="motion.js"></script>
+  <script src="dvrpanel.js"></script>
 </body>
 </html>

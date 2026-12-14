@@ -32,6 +32,20 @@ Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
   (o código que ele mostra sem senha e o número de série). A cada 20 s confere se o DVR continua no endereço salvo e,
   se não estiver, procura nas redes locais do computador (Wi-Fi e cabo, sem VPN nem Docker). A senha só é enviada a
   aparelhos que se identificam como DVR Dahua/Intelbras. Mesmo assim, o ideal é reservar um IP fixo para o DVR no roteador.
+- **Avisos no computador** (com a foto da câmera), também com o app escondido no ícone da barra:
+  movimento por câmera, a qualquer hora ou só num horário (ex.: 22:00 às 06:00), e câmera tampada ou sem sinal.
+  Clicar no aviso abre a câmera naquele momento. As câmeras com movimento agora ganham o selo "MOVIMENTO" na grade.
+- **Ajustes do DVR** (botão do escudo, na barra do topo):
+  - *Câmeras*: brilho, contraste, cor e nitidez; desenhar a área onde o movimento conta; sensibilidade; detecção
+    inteligente (pessoas/veículos); tampar partes da imagem (privacidade, até 4 áreas); segundos gravados antes do
+    movimento; detectar câmera tampada e sem sinal.
+  - *Avisos*: quais câmeras avisam, horário e intervalo mínimo entre avisos.
+  - *DVR*: relógio (acertar com o computador ou pela internet), nuvem Intelbras, usuários, reiniciar.
+    Dá para criar um **usuário só de visualização** e fazer o app usar ele: esse usuário vê ao vivo e gravações, mas
+    não consegue mudar nada no DVR. Para mudar ajustes, o app pede a senha de administrador e guarda só na memória.
+  - *Histórico*: toda alteração feita pelo app fica listada e pode ser **desfeita**. Antes de cada alteração, o app
+    salva a configuração do DVR em `backups-dvr/` (na pasta de dados do app, sem senhas). Também mostra o registro do
+    DVR por dia (logins, alterações, câmera tampada etc.).
 - O app **lembra** a janela, a qualidade, a velocidade, a ordem das câmeras, a pasta e o último recorte.
 
 Atalhos: `espaço` pausa, `←`/`→` ±10 s, `Shift+←`/`→` ±1 min, `[`/`]` movimento anterior/próximo, `M` lista de movimentos.
