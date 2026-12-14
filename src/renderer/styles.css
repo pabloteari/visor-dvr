@@ -280,6 +280,23 @@ button.danger { color: #ff8079; border-color: rgba(255,69,58,.35); }
 .tile.motion-now .alarm { display: block; }
 .tile.problem .alarm { display: block; background: rgba(255,214,10,.9); color: #000; }
 @media (max-width: 900px) { .cam-body { grid-template-columns: 1fr; } }
+.rec-table .row { display: grid; grid-template-columns: 26px minmax(130px, 1.4fr) 1.3fr 0.8fr 0.7fr 1fr 0.7fr 0.7fr; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 10px; }
+.rec-table .row:nth-child(odd) { background: var(--glass); }
+.rec-table .row.head { color: var(--muted); font-size: 12px; background: none; }
+.rec-table input, .rec-table select { width: 100%; min-width: 0; height: 28px; }
+.rec-table .kbps { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.rec-table .kbps input { width: 80px; }
+.rec-table .num { color: var(--muted); text-align: center; }
+.disk { padding: 10px 12px; border-radius: 12px; background: var(--glass); margin: 8px 0; }
+.disk small { color: var(--muted); }
+.bar-h { height: 8px; border-radius: 999px; background: var(--glass-2); margin: 8px 0 6px; overflow: hidden; }
+.bar-h i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.smart .row { display: grid; grid-template-columns: 1.6fr .5fr .5fr .5fr .6fr; gap: 8px; padding: 5px 10px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.smart .row:nth-child(even) { background: var(--glass); }
+.smart .row.head { color: var(--muted); font-size: 12px; }
+.smart .row.bad { color: var(--live); }
+#recEstimate.warn { color: var(--warn); }
+.w-port { width: 84px; } .w-wide { min-width: 280px; } .w-title { width: 140px; } .w-ip { width: 150px; }
 
 /* janela baixa: o espaço vai para o vídeo */
 @media (max-height: 760px) {

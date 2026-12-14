@@ -69,7 +69,7 @@ app.whenReady().then(async () => {
       const b = await js('__visor.position()');
       const rate = (b - a) / ((Date.now() - ta) / 1000);
       s = await state();
-      check(`velocidade ${x}x`, s.speed === x && rate > x * 0.6 && rate < x * 1.4 && s.tiles.every((t) => t.ready >= 2),
+      check(`velocidade ${x}x`, s.speed === x && rate > x * 0.6 && rate < x * 1.4 && s.tiles.every((t) => t.ready >= 2 || /Sem gravação/.test(t.st)),
         `ritmo medido ${rate.toFixed(1)}x, speed=${s.speed}, telas=${JSON.stringify(s.tiles)}`);
       await shot(win, `03-velocidade-${x}x.png`);
     }
@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
       await waitFor(`[...__visor.S.tiles.values()].every(t => t.video.readyState >= 2)`, 15000);
       log(`pulo de movimento: 4 câmeras com vídeo em ${((Date.now() - tj) / 1000).toFixed(1)}s`);
       s = await state();
-      check('pular para o próximo movimento', Math.abs(s.pbStart - (starts[0] - 3)) <= 1 && s.tiles.every((t) => t.ready >= 2),
+      check('pular para o próximo movimento', Math.abs(s.pbStart - (starts[0] - 3)) <= 1 && s.tiles.every((t) => t.ready >= 2 || /Sem gravação/.test(t.st)),
         `foi para ${new Date(s.pbStart * 1000).toISOString().slice(11, 19)} ${JSON.stringify(s.tiles)}`);
       await shot(win, '04-movimento.png');
       await js(`__visor.seek(${T})`);
@@ -99,7 +99,7 @@ app.whenReady().then(async () => {
     await js(`(() => { const t = __visor.S.tiles.get(__visor.S.shown[0]); __visor.setZoom(t, 3, -0.8, -0.3); })()`);
     const tr = await js(`__visor.S.tiles.get(__visor.S.shown[0]).video.style.transform`);
     s = await state();
-    check('zoom digital (e as 4 tocando depois de voltar às 10:00)', /scale\(3\)/.test(tr) && s.tiles.every((t) => t.ready >= 2), `${tr} ${JSON.stringify(s.tiles)}`);
+    check('zoom digital (e as 4 tocando depois de voltar às 10:00)', /scale\(3\)/.test(tr) && s.tiles.every((t) => t.ready >= 2 || /Sem gravação/.test(t.st)), `${tr} ${JSON.stringify(s.tiles)}`);
     await shot(win, '05-zoom.png');
     await js(`__visor.setZoom(__visor.S.tiles.get(__visor.S.shown[0]), 1, 0, 0)`);
 

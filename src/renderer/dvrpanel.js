@@ -68,6 +68,7 @@
     if (name === 'alerts') loadAlerts();
     if (name === 'dvr') loadGeneral();
     if (name === 'hist') { loadJournal(); loadLog(); }
+    document.dispatchEvent(new CustomEvent('dvrpanel:tab', { detail: name }));
   }
   for (const b of document.querySelectorAll('#dvrPanel .tabs button')) b.onclick = () => tab(b.dataset.tab);
 
@@ -584,5 +585,5 @@
   $('dvrLogGo').onclick = loadLog;
   $('dvrLogKind').onchange = loadLog;
 
-  window.__dvrpanel = { open, tab, get model() { return model; }, set model(m) { model = m; }, get previewOn() { return previewOn; } };
+  window.__dvrpanel = { open, tab, el, guarded, get model() { return model; }, set model(m) { model = m; }, get previewOn() { return previewOn; } };
 })();

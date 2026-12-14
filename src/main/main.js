@@ -11,6 +11,9 @@ const { findDvr, probe } = require('./discovery');
 const { EventListener } = require('./events');
 const { Alerts } = require('./alerts');
 const dvrset = require('./dvrsettings');
+const dvrmore = require('./dvrmore');
+const net = require('node:net');
+const fs = require('node:fs');
 
 app.setName('Visor DVR');
 // Datas e horas no formato brasileiro, independente do idioma do sistema.
@@ -130,6 +133,45 @@ async function asAdmin(fn) {
   }
 }
 const strip = (o) => { if (o && typeof o === 'object') delete o._raw; return o; };
+
+// IP livre na rede? Tenta conectar em portas comuns: se algo responde (ou recusa), tem aparelho lá.
+function ipInUse(ip) {
+  const ports = [80, 443, 22, 554, 8080, 445, 139, 62078, 5555, 9100];
+  return new Promise((resolve) => {
+    let left = ports.length;
+    let done = false;
+    for (const port of ports) {
+      const s = net.createConnection({ host: ip, port, timeout: 1200 });
+      const end = (used) => {
+        s.destroy();
+        if (done) return;
+        if (used) { done = true; resolve(true); return; }
+        if (--left === 0) { done = true; resolve(false); }
+      };
+      s.on('connect', () => end(true));
+      s.on('error', (e) => end(e.code === 'ECONNREFUSED'));
+      s.on('timeout', () => end(false));
+    }
+  });
+}
+
+// Saúde do HD: confere a cada 6 h e avisa se aparecer problema novo.
+let lastHdProblems = '';
+async function checkHd(notify = true) {
+  try {
+    const c = adminClient();
+    const h = await dvrmore.storageHealth(c, await c.currentTime());
+    const key = h.problems.join('|');
+    if (notify && key && key !== lastHdProblems && Notification.isSupported()) {
+      new Notification({ title: 'Visor DVR: problema no HD do DVR', body: h.problems.slice(0, 3).join('\n') }).show();
+    }
+    lastHdProblems = key;
+    return h;
+  } catch (e) {
+    console.error('[hd]', e.message);
+    return null;
+  }
+}
 
 // --- validação de entrada vinda da interface ---
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -301,6 +343,71 @@ function registerIpc() {
     checkChannel(channel);
     return asAdmin((c) => dvrset.endPreview(c, channel));
   });
+  // ---- gravação, qualidade e nomes ----
+  ipcMain.handle('dvrmore:recording', () => {
+    const chans = Object.keys(channelNames).map(Number);
+    return dvrmore.readRecording(adminClient(), chans.length ? chans : [1, 2, 3, 4, 5, 6, 7, 8]).then(strip);
+  });
+  ipcMain.handle('dvrmore:saveRecording', (_e, { cams }) => asAdmin(async (c) => {
+    const entry = await dvrmore.writeRecording(c, cams);
+    for (const x of cams || []) if (x.name && channelNames[x.channel]) channelNames[x.channel] = String(x.name).trim();
+    return Boolean(entry);
+  }));
+  // ---- HD ----
+  ipcMain.handle('dvrmore:health', () => checkHd(false));
+  // ---- e-mail ----
+  ipcMain.handle('dvrmore:email', () => asAdmin((c) => dvrmore.readEmail(c)).then(strip));
+  ipcMain.handle('dvrmore:saveEmail', (_e, m) => asAdmin((c) => dvrmore.writeEmail(c, m || {})));
+  // ---- rede ----
+  ipcMain.handle('dvrmore:network', () => asAdmin((c) => dvrmore.readNetwork(c)).then(strip));
+  ipcMain.handle('dvrmore:staticIp', (_e, { ip }) => asAdmin(async (c) => {
+    const r = await dvrmore.setStaticIp(c, { ip: String(ip || '').trim(), isFree: async (x) => !(await ipInUse(x)) });
+    // O DVR muda para o IP novo em alguns segundos: o app já passa a usar o endereço novo.
+    cfg.host = String(ip).trim();
+    config.save(cfg);
+    client = null;
+    setTimeout(() => {
+      events?.restart();
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:hostChanged', cfg.host);
+    }, 8000);
+    return Boolean(r);
+  }));
+  ipcMain.handle('dvrmore:dhcp', () => asAdmin(async (c) => {
+    await dvrmore.setDhcp(c);
+    lastScan = 0; // o endereço vai mudar: a busca automática acha o DVR de novo
+    setTimeout(() => relocate({ force: true }), 15000);
+    return true;
+  }));
+  // ---- manutenção, senhas, versão, exportar ----
+  ipcMain.handle('dvrmore:maintenance', () => asAdmin((c) => dvrmore.readMaintenance(c)).then(strip));
+  ipcMain.handle('dvrmore:saveMaintenance', (_e, m) => asAdmin((c) => dvrmore.writeMaintenance(c, m || {})));
+  ipcMain.handle('dvrmore:password', (_e, { name, oldPassword, newPassword }) => asAdmin(async (c) => {
+    await dvrmore.changePassword(c, { name, oldPassword, newPassword });
+    // Trocou a senha do usuário que o app (ou o painel) usa: atualiza para não perder o acesso.
+    if (name === cfg.user) {
+      cfg.pass = newPassword;
+      config.save(cfg);
+      client = null;
+      events?.restart();
+    }
+    if (adminCreds && name === adminCreds.user) adminCreds = { ...adminCreds, pass: newPassword };
+    return true;
+  }));
+  ipcMain.handle('dvrmore:version', () => dvrmore.readVersion(adminClient()));
+  ipcMain.handle('dvrmore:export', () => asAdmin(async (c) => {
+    const buf = await dvrmore.exportConfig(c);
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Salvar a configuração do DVR',
+      defaultPath: path.join(cfg.outDir || app.getPath('documents'), `configuracao-dvr-${stamp}.backup`),
+      filters: [{ name: 'Configuração do DVR', extensions: ['backup'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, buf, { mode: 0o600 });
+    return r.filePath;
+  }));
+
   ipcMain.handle('dvrset:general', async () => {
     const g = strip(await dvrset.readGeneral(adminClient()).catch(async (e) => {
       // Usuário de visualização pode não ter acesso à lista de usuários: mostra o resto mesmo assim.
@@ -491,6 +598,9 @@ app.whenReady().then(async () => {
   createTray();
   startWatchdog();
   startEvents();
+  // HD: primeira conferência 1 min depois de abrir, depois a cada 6 h.
+  setTimeout(() => checkHd(), 60000).unref();
+  setInterval(() => checkHd(), 6 * 3600 * 1000).unref();
   // Prévia de imagem que ficou pela metade (app fechado no meio): volta os valores originais.
   setTimeout(() => {
     try { dvrset.restorePending(adminClient()).catch((e) => console.error('[prévia]', e.message)); } catch { /* sem DVR configurado */ }

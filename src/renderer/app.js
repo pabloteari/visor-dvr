@@ -97,7 +97,8 @@ function position() {
 const visibleChannels = () => (S.single ? [S.single] : S.shown);
 
 // ---------- câmeras exibidas e ordem ----------
-const hasRecordings = (ch) => S.hadRec?.has(ch) || (S.recs[ch] || []).length > 0;
+const recSeconds = (ch) => (S.recs[ch] || []).reduce((t, r) => t + (r.end - r.start), 0);
+const hasRecordings = (ch) => S.hadRec?.has(ch) || recSeconds(ch) >= 60; // 1 s solto não conta
 function computeShown() {
   const all = S.channels.map((c) => c.channel);
   const withRec = all.filter(hasRecordings);
@@ -313,14 +314,33 @@ async function startTile(ch, start) {
   t.video.onplaying = () => { if (gen === t.gen) setLoading(t, false); };
 }
 
+// A câmera tem gravação neste instante? (com folga de 2 s: o DVR fecha arquivos a cada 30 min)
+function chCovered(ch, t) {
+  const recs = S.recs[ch];
+  if (!recs || !recs.length) return S.recsLoading === true; // ainda buscando: tenta mesmo assim
+  return recs.some((r) => t >= r.start - 2 && t < r.end + 2);
+}
+
+function noRecording(t) {
+  stopTile(t);
+  t.video.removeAttribute('poster');
+  t.el.classList.remove('loading');
+  t.state.textContent = 'Sem gravação neste horário';
+}
+
 function restartTile(ch) {
   if (S.paused) return;
-  if (S.mode === 'live') startTile(ch);
-  else startAll(position()); // na gravação, reinicia todas para manter a sincronia
+  if (S.mode === 'live') { startTile(ch); return; }
+  // Gravação: reinicia só esta câmera, no ponto onde as outras estão (antes reiniciava todas).
+  const t = S.tiles.get(ch);
+  const at = Math.floor(position());
+  if (t && !chCovered(ch, at)) noRecording(t);
+  else startTile(ch, at);
 }
 
 function onEnded(ch) {
-  if (S.mode === 'playback' && !S.paused && ch === visibleChannels()[0]) startAll(position());
+  const playing = visibleChannels().filter((c) => S.tiles.get(c)?.player);
+  if (S.mode === 'playback' && !S.paused && ch === playing[0]) startAll(position());
 }
 
 function startAll(start) {
@@ -329,8 +349,9 @@ function startAll(start) {
     S.pbSpeed = S.speed;
   }
   for (const [ch, t] of S.tiles) {
-    if (visibleChannels().includes(ch)) startTile(ch, S.pbStart);
-    else stopTile(t);
+    if (!visibleChannels().includes(ch)) stopTile(t);
+    else if (S.mode === 'playback' && !chCovered(ch, S.pbStart)) noRecording(t);
+    else startTile(ch, S.pbStart);
   }
   updateModeUi();
 }
@@ -340,7 +361,7 @@ setInterval(() => {
   if (S.paused) return;
   for (const ch of visibleChannels()) {
     const t = S.tiles.get(ch);
-    if (!t?.player) continue;
+    if (!t?.player) continue; // inclui as câmeras sem gravação no horário
     const ct = t.video.currentTime;
     if (ct !== t.lastT) { t.lastT = ct; t.stallSince = Date.now(); continue; }
     if (Date.now() - t.stallSince > 15000) {
@@ -810,7 +831,8 @@ async function loadDayAllChannels(day) {
   } catch { /* sem gravações */ }
   S.recs = {};
   for (const ch of chs) S.recs[ch] = (recs[ch] || []).filter((s) => s.end > day);
-  S.hadRec = new Set(chs.filter((ch) => (recs[ch] || []).length));
+  // Conta como "câmera que grava" só com pelo menos 1 min gravado (um segundo solto não conta).
+  S.hadRec = new Set(chs.filter((ch) => (recs[ch] || []).reduce((a, r) => a + (r.end - r.start), 0) >= 60));
 }
 
 // ---------- eventos ----------

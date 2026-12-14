@@ -63,8 +63,9 @@ async function setConfig(client, pairs) {
   if (!pairs.length) return;
   // Um pedido por grupo (VideoColor, MotionDetect...): misturando grupos, o DVR responde OK
   // mas só grava o primeiro. Em lotes de 40, para a URL não ficar comprida demais.
+  // A rede vai por último: ao gravá-la, o DVR pode mudar de endereço.
   const byGroup = new Map();
-  for (const p of pairs) {
+  for (const p of [...pairs].sort((a, b) => (a[0].startsWith('Network.') ? 1 : 0) - (b[0].startsWith('Network.') ? 1 : 0))) {
     const g = p[0].split('[')[0].split('.')[0];
     if (!byGroup.has(g)) byGroup.set(g, []);
     byGroup.get(g).push(p);
@@ -79,26 +80,30 @@ async function setConfig(client, pairs) {
 }
 
 // Grava pares [chave, valor], confere relendo e registra no histórico. Devolve a entrada criada.
-async function apply(client, { label, groups, pairs, current }) {
-  const changed = pairs.filter(([k, v]) => String(current[k]) !== String(v));
-  if (!changed.length) return null;
+// secret: chaves gravadas mas que nunca vão para o histórico (ex.: senha do e-mail; o DVR nem devolve).
+// verify: false quando o DVR muda de endereço ao gravar (rede) e não dá para reler.
+async function apply(client, { label, groups, pairs, current, secret = [], verify = true }) {
+  const isSecret = (k) => secret.includes(k);
+  const changed = pairs.filter(([k, v]) => isSecret(k) || String(current[k]) !== String(v));
+  if (!changed.some(([k]) => !isSecret(k)) && !changed.length) return null;
   await backup(client, groups);
   await setConfig(client, changed);
   const after = {};
-  for (const g of groups) Object.assign(after, await getConfig(client, g));
-  const wrong = changed.filter(([k, v]) => String(after[k]) !== String(v));
+  if (verify) for (const g of groups) Object.assign(after, await getConfig(client, g));
+  const wrong = verify ? changed.filter(([k, v]) => !isSecret(k) && String(after[k]) !== String(v)) : [];
+  const logged = changed.filter(([k]) => !isSecret(k));
   const entry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     when: Date.now(),
     label,
     groups,
-    before: changed.map(([k]) => [k, current[k] ?? '']),
-    after: changed,
+    before: logged.map(([k]) => [k, current[k] ?? '']),
+    after: logged,
   };
   const list = readJournal();
   list.push(entry);
   writeJournal(list);
-  if (wrong.length) throw new Error(`O DVR guardou ${changed.length - wrong.length} de ${changed.length} valores (não aceitou: ${wrong.map(([k]) => k.split('.').pop()).join(', ')})`);
+  if (wrong.length) throw new Error(`O DVR guardou ${logged.length - wrong.length} de ${logged.length} valores (não aceitou: ${wrong.map(([k]) => k.split('.').pop()).join(', ')})`);
   return entry;
 }
 
@@ -385,6 +390,7 @@ async function undo(client, id) {
 }
 
 module.exports = {
+  apply, getConfig, kv, int, bool,
   COLS, ROWS, readChannel, writeChannel, previewColor, endPreview, restorePending, readGeneral, setNtp, setP2p, syncClock,
   addViewer, deleteUser, reboot, readLog, journal, undo,
 };

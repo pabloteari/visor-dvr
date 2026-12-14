@@ -155,7 +155,9 @@
       <h2>Ajustes do DVR</h2>
       <nav class="tabs group">
         <button data-tab="cam">Câmeras</button>
+        <button data-tab="rec">Gravação</button>
         <button data-tab="alerts">Avisos</button>
+        <button data-tab="hd">HD</button>
         <button data-tab="dvr">DVR</button>
         <button data-tab="hist">Histórico</button>
       </nav>
@@ -223,6 +225,24 @@
       </div>
     </section>
 
+    <section class="pane" data-pane="rec" hidden>
+      <div class="pane-bar"><span id="recEstimate" class="hd"></span><span class="spacer"></span><span class="msg" id="recMsg"></span></div>
+      <div class="rec-table">
+        <div class="row head"><span>#</span><span>Nome</span><span>Gravar</span><span>Resolução</span><span>Quadros</span><span>Taxa</span><span>Controle</span><span>Codec</span></div>
+        <div id="recRows"></div>
+      </div>
+      <p class="hint">A taxa (kbps) é o que mais pesa no HD: com CBR, mudar os quadros por segundo não muda o espaço, só deixa cada quadro mais nítido (menos quadros) ou o movimento mais suave (mais quadros). VBR economiza quando a cena fica parada. Cada câmera a mais gravando divide o HD: menos dias guardados.</p>
+      <div class="actions">
+        <button id="recUndo" disabled>Descartar</button>
+        <button id="recSave" class="primary" disabled>Salvar no DVR</button>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="hd" hidden>
+      <p class="msg" id="hdMsg"></p>
+      <div id="hdBody"></div>
+    </section>
+
     <section class="pane" data-pane="alerts" hidden>
       <p class="status" id="alStatus"></p>
       <label class="check"><input type="checkbox" id="alOn"> Mostrar avisos no computador (também com o app escondido no ícone da barra)</label>
@@ -239,6 +259,32 @@
         <div id="alCams"></div>
       </div>
       <p class="hint">Clique no aviso para abrir a câmera naquele momento. Avisos de câmera tampada ou sem sinal: no máximo um a cada 30 min.</p>
+
+      <h3>E-mail do próprio DVR (funciona com o computador desligado)</h3>
+      <p class="msg" id="emMsg"></p>
+      <div id="emBox" hidden>
+        <label class="check"><input type="checkbox" id="emOn"> O DVR manda e-mail</label>
+        <div class="inline">
+          <input id="emServer" placeholder="servidor (ex.: smtp.gmail.com)">
+          <input id="emPort" class="w-port" type="number" min="1" max="65535" title="Porta">
+          <select id="emSec" title="Segurança"><option value="tls">TLS (587)</option><option value="ssl">SSL (465)</option><option value="none">sem</option></select>
+          <input id="emUser" placeholder="usuário (seu e-mail)">
+          <input id="emPass" type="password" autocomplete="new-password">
+        </div>
+        <div class="inline">
+          <input id="emFrom" placeholder="remetente (e-mail)">
+          <input id="emTo" class="w-wide" placeholder="destinatários, separados por vírgula (até 3)">
+          <input id="emTitle" class="w-title" placeholder="assunto">
+          <label class="check"><input type="checkbox" id="emAttach"> com foto</label>
+          <span>no máximo 1 a cada</span>
+          <select id="emInterval"><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="600">10 min</option><option value="1800">30 min</option></select>
+        </div>
+        <div class="al-cams">
+          <div class="row head"><span>Câmera</span><span>Movimento</span><span>Tampada / sem sinal</span></div>
+          <div id="emCams"></div>
+        </div>
+        <div class="actions"><button id="emSave" class="primary">Salvar e-mail no DVR</button></div>
+      </div>
     </section>
 
     <section class="pane" data-pane="dvr" hidden>
@@ -262,8 +308,33 @@
         <label class="check" title="O app passa a usar esse usuário, que não consegue mudar nada no DVR"><input type="checkbox" id="dvrViewerUse" checked> usar no app</label>
         <button id="dvrViewerAdd">Criar</button>
       </div>
+      <h3>Trocar senha</h3>
+      <div class="inline">
+        <select id="pwUser" title="Usuário"></select>
+        <input id="pwOld" type="password" placeholder="senha atual" autocomplete="off">
+        <input id="pwNew" type="password" placeholder="senha nova (8+, letras e números)" autocomplete="new-password">
+        <input id="pwNew2" type="password" placeholder="repita a senha nova" autocomplete="new-password">
+        <button id="pwGo">Trocar</button>
+      </div>
+      <h3>Rede</h3>
+      <p id="netInfo" class="hint"></p>
+      <div class="inline">
+        <input id="netIp" class="w-ip" placeholder="192.168.0.250" title="IP fixo para o DVR">
+        <button id="netFix">Fixar o IP</button>
+        <button id="netDhcp" class="link" hidden>voltar para automático</button>
+      </div>
+      <p class="hint">Alternativa melhor: no roteador, reservar um IP para o MAC <span id="netMac"></span> ("reserva de DHCP").</p>
       <h3>Manutenção</h3>
-      <button id="dvrReboot" class="danger">Reiniciar o DVR</button>
+      <div class="inline">
+        <label class="check"><input type="checkbox" id="mtOn"> Reiniciar sozinho</label>
+        <select id="mtDay"><option value="0">todo dia</option><option value="1">domingo</option><option value="2">segunda</option><option value="3">terça</option><option value="4">quarta</option><option value="5">quinta</option><option value="6">sexta</option><option value="7">sábado</option></select>
+        <span>às</span><input class="hhmm" id="mtTime" placeholder="hh:mm" maxlength="5">
+      </div>
+      <div class="inline">
+        <button id="cfgExport">Exportar configuração do DVR</button>
+        <button id="dvrReboot" class="danger">Reiniciar o DVR agora</button>
+      </div>
+      <p id="verInfo" class="hint"></p>
     </section>
 
     <section class="pane" data-pane="hist" hidden>
@@ -287,5 +358,6 @@
   <script src="app.js"></script>
   <script src="motion.js"></script>
   <script src="dvrpanel.js"></script>
+  <script src="dvrpanel2.js"></script>
 </body>
 </html>

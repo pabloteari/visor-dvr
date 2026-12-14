@@ -39,8 +39,16 @@ Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
   - *Câmeras*: brilho, contraste, cor e nitidez; desenhar a área onde o movimento conta; sensibilidade; detecção
     inteligente (pessoas/veículos); tampar partes da imagem (privacidade, até 4 áreas); segundos gravados antes do
     movimento; detectar câmera tampada e sem sinal.
-  - *Avisos*: quais câmeras avisam, horário e intervalo mínimo entre avisos.
-  - *DVR*: relógio (acertar com o computador ou pela internet), nuvem Intelbras, usuários, reiniciar.
+  - *Gravação*: para cada câmera, nome, quando gravar (contínua + movimento, só contínua, só movimento ou
+    desligada), resolução, quadros por segundo, taxa de bits (CBR/VBR) e codec, com a estimativa de quantos dias o
+    HD passa a guardar.
+  - *Avisos*: quais câmeras avisam, horário e intervalo mínimo entre avisos. Também configura o **e-mail do próprio
+    DVR** (funciona com o computador desligado).
+  - *HD*: espaço, estado e a leitura S.M.A.R.T que o DVR registra duas vezes por dia. O app confere a cada 6 h e
+    avisa se aparecer problema.
+  - *DVR*: relógio (acertar com o computador ou pela internet), nuvem Intelbras, usuários, trocar senha, rede
+    (ver o IP e o MAC, fixar o IP com checagem de endereço livre), reinício automático, exportar a configuração
+    inteira do DVR (arquivo `.backup`), versão do firmware e reiniciar.
     Dá para criar um **usuário só de visualização** e fazer o app usar ele: esse usuário vê ao vivo e gravações, mas
     não consegue mudar nada no DVR. Para mudar ajustes, o app pede a senha de administrador e guarda só na memória.
   - *Histórico*: toda alteração feita pelo app fica listada e pode ser **desfeita**. Antes de cada alteração, o app
