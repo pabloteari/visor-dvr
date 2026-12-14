@@ -43,9 +43,13 @@ async function readRecording(client, channels) {
     const recMode = Number(rm[`RecordMode[${i}].Mode`]); // 0 = pela agenda, 1 = manual, 2 = desligada
     const w = int(enc[`${p}Width`], 0, 4000, 960);
     const h = int(enc[`${p}Height`], 0, 4000, 1080);
+    const e = `Encode[${i}].ExtraFormat[0].Video.`;
     out.push({
       channel: ch,
       name: titles[`ChannelTitle[${i}].Name`] || `Canal ${ch}`,
+      // Versão leve gravada junto (RecordMode ModeExtra1: 0 = pela agenda, 2 = desligada).
+      light: rm[`RecordMode[${i}].ModeExtra1`] !== undefined && rm[`RecordMode[${i}].ModeExtra1`] !== '2',
+      lightKbps: int(enc[`${e}BitRate`], 0, 8192, 160),
       record: recMode === 2 ? 'off' : recMode === 1 ? 'manual' : mode,
       resolution: resName(w, h),
       fps: int(enc[`${p}FPS`], 1, 30, 15),
@@ -86,6 +90,7 @@ async function writeRecording(client, cams) {
         }
       }
     }
+    if (typeof c.light === 'boolean' && c.light !== now.light) add(`RecordMode[${i}].ModeExtra1`, c.light ? 0 : 2);
     const p = `Encode[${i}].MainFormat[0].Video.`;
     const k = now.caps;
     if (c.resolution !== now.resolution && k.resolutions.includes(c.resolution)) {
@@ -161,6 +166,53 @@ async function storageHealth(client, now) {
   for (const r of smart.rows) if (r.status !== 'OK') problems.push(`S.M.A.R.T ${r.name}: ${r.status}`);
   if (!disks.length) problems.push('Nenhum HD encontrado');
   return { disks, smart, problems, watch: WATCH };
+}
+
+// ---------- alerta do celular (Guardian) ----------
+// Duas partes: no DVR, "MessageEnable" de cada evento por câmera (o DVR manda o alerta para a nuvem);
+// no celular, o Guardian assina quais eventos e câmeras quer receber (fica em MobilePushNotification,
+// e só o Guardian muda: o DVR recusa alterações feitas por fora). O app mostra as duas.
+const PUSH_EVENTS = { VideoMotion: 'movimento', SmartMotionHuman: 'pessoa', SmartMotionVehicle: 'veículo', VideoBlind: 'câmera tampada',
+  VideoLoss: 'sem sinal', CrossRegionDetection: 'cerca virtual', CrossLineDetection: 'linha virtual', StorageNotExist: 'sem HD',
+  StorageFailure: 'falha no HD', StorageLowSpace: 'HD cheio' };
+
+async function readPush(client) {
+  const [md, bd, ld, mp] = await Promise.all(['MotionDetect', 'BlindDetect', 'LossDetect', 'MobilePushNotification'].map((n) => getConfig(client, n)));
+  const channels = {};
+  for (let i = 0; i < 16 && `MotionDetect[${i}].Enable` in md; i++) {
+    channels[i + 1] = {
+      motion: bool(md[`MotionDetect[${i}].EventHandler.MessageEnable`]),
+      problem: bool(bd[`BlindDetect[${i}].EventHandler.MessageEnable`]) || bool(ld[`LossDetect[${i}].EventHandler.MessageEnable`]),
+    };
+  }
+  // Celulares cadastrados: só os eventos e câmeras assinados (sem identificadores).
+  const phones = new Map();
+  for (const [k, v] of Object.entries(mp)) {
+    const m = /^MobilePushNotification\.(.+)\.Subscribes\[(\d+)\]\.(Code|Indexs\[\d+\])$/.exec(k);
+    if (!m) continue;
+    if (!phones.has(m[1])) phones.set(m[1], {});
+    const subs = phones.get(m[1]);
+    const s = subs[m[2]] || (subs[m[2]] = { code: '', channels: [] });
+    if (m[3] === 'Code') s.code = v;
+    else if (v !== '') s.channels.push(Number(v) + 1);
+  }
+  const list = [...phones.values()].map((subs) => Object.values(subs).filter((s) => s.code).map((s) => ({
+    code: s.code, label: PUSH_EVENTS[s.code] || s.code, channels: s.channels.sort((a, b) => a - b),
+  })));
+  return { channels, phones: list, _raw: { ...md, ...bd, ...ld } };
+}
+
+async function writePush(client, channels) {
+  const cur = await readPush(client);
+  const pairs = [];
+  for (const [ch, v] of Object.entries(channels)) {
+    const i = int(ch, 1, 32, 1) - 1;
+    if (!(`MotionDetect[${i}].EventHandler.MessageEnable` in cur._raw)) continue;
+    pairs.push([`MotionDetect[${i}].EventHandler.MessageEnable`, String(v.motion === true)]);
+    pairs.push([`BlindDetect[${i}].EventHandler.MessageEnable`, String(v.problem === true)]);
+    pairs.push([`LossDetect[${i}].EventHandler.MessageEnable`, String(v.problem === true)]);
+  }
+  return apply(client, { label: 'Alertas para o celular (Guardian)', groups: ['MotionDetect', 'BlindDetect', 'LossDetect'], pairs, current: cur._raw });
 }
 
 // ---------- e-mail de alerta do DVR ----------
@@ -338,6 +390,6 @@ async function exportConfig(client) {
 }
 
 module.exports = {
-  RES, readRecording, writeRecording, storageHealth, readEmail, writeEmail, readNetwork, setStaticIp, setDhcp,
+  RES, readRecording, writeRecording, readPush, writePush, storageHealth, readEmail, writeEmail, readNetwork, setStaticIp, setDhcp,
   readMaintenance, writeMaintenance, changePassword, readVersion, exportConfig,
 };

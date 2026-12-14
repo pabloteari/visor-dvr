@@ -12,6 +12,11 @@ const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
 const { FFMPEG } = require('./ffmpeg');
 const { fromSec } = require('./dahua');
+const { rotFilter } = require('./streams');
+
+// Graus no sentido horário -> rotação gravada no MP4 sem recodificar (o ffmpeg conta no anti-horário).
+const DISPLAY_ROT = { 90: '-90', 180: '180', 270: '90' };
+const rotated = (vf, rot) => (rotFilter(rot) ? `${vf},${rotFilter(rot)}` : vf);
 
 function safeName(s) {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'canal';
@@ -75,24 +80,30 @@ async function downloadDav(client, channel, start, end, onProgress) {
 // Corta exatamente no intervalo pedido. Os timestamps do .dav são o horário do DVR em segundos.
 const trimFilter = (start, end) => `select='between(t\\,${start}\\,${end})',setpts=(T-${start})/TB`;
 
-async function convertSingle(tmp, out, format) {
+async function convertSingle(tmp, out, format, rot = 0) {
   const video = format === 'compativel'
-    ? ['-vf', 'scale=1920:1080,setsar=1', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p']
+    ? ['-vf', rotated('scale=1920:1080,setsar=1', rot), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p']
     : ['-c:v', 'copy', '-bsf:v', 'hevc_metadata=sample_aspect_ratio=2/1', '-tag:v', 'hvc1'];
-  await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', tmp,
+  // Original (sem recodificar): o giro vai como informação no MP4; os players giram ao tocar.
+  const pre = format !== 'compativel' && DISPLAY_ROT[rot] ? ['-display_rotation', DISPLAY_ROT[rot]] : [];
+  await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', ...pre, '-i', tmp,
     '-map', '0:v:0', '-map', '0:a?', ...video, '-c:a', 'aac', '-b:a', '64k',
     '-movflags', '+faststart', '-y', out]);
 }
 
 // Monta a grade: até 4 câmeras em 2x2 (1920x1080), até 9 em 3x3.
-async function convertGrid(tmps, out, start, end) {
+async function convertGrid(tmps, out, start, end, rots = []) {
   const n = tmps.length;
   const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
   const rows = Math.ceil(n / cols);
   const w = 1920 / cols;
   const h = 1080 / cols;
   const inputs = tmps.flatMap((t) => ['-f', 'dhav', '-i', t]);
-  const parts = tmps.map((_t, i) => `[${i}:v]${trimFilter(start, end)},fps=15,scale=${w}:${h},setsar=1[v${i}]`);
+  // Câmera girada: gira e encaixa no quadradinho (com faixas pretas), sem esticar.
+  const parts = tmps.map((_t, i) => (rotFilter(rots[i])
+    ? `[${i}:v]${trimFilter(start, end)},fps=15,scale=1280:720,setsar=1,${rotFilter(rots[i])},` +
+      `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1[v${i}]`
+    : `[${i}:v]${trimFilter(start, end)},fps=15,scale=${w}:${h},setsar=1[v${i}]`));
   let filter;
   if (n === 1) {
     filter = `${parts[0]};[v0]null[out]`;
@@ -109,7 +120,7 @@ async function convertGrid(tmps, out, start, end) {
 }
 
 // items: [{ channel, name }]; separate: um arquivo por câmera; grid: um vídeo com todas.
-async function exportClips({ client, items, start, end, format, separate, grid, dir, onProgress }) {
+async function exportClips({ client, items, start, end, format, separate, grid, dir, onProgress, getRotation = () => 0 }) {
   const results = [];
   const tmps = new Map();
   const end2 = fromSec(end).slice(11).replace(/:/g, '-');
@@ -132,7 +143,7 @@ async function exportClips({ client, items, start, end, format, separate, grid, 
         const out = uniquePath(dir, `${safeName(it.name)}_${stamp(start)}_a_${end2}`, '.mp4');
         onProgress({ key: it.channel, stage: 'convertendo' });
         try {
-          await convertSingle(tmp, out, format);
+          await convertSingle(tmp, out, format, getRotation(it.channel));
           onProgress({ key: it.channel, stage: 'pronto', file: out });
           results.push({ key: it.channel, file: out });
         } catch (e) {
@@ -153,7 +164,7 @@ async function exportClips({ client, items, start, end, format, separate, grid, 
         const out = uniquePath(dir, `Grade_${stamp(start)}_a_${end2}`, '.mp4');
         onProgress({ key: 'grade', stage: 'convertendo' });
         try {
-          await convertGrid(ok.map((it) => tmps.get(it.channel)), out, start, end);
+          await convertGrid(ok.map((it) => tmps.get(it.channel)), out, start, end, ok.map((it) => getRotation(it.channel)));
           onProgress({ key: 'grade', stage: 'pronto', file: out });
           results.push({ key: 'grade', file: out });
         } catch (e) {
@@ -170,8 +181,8 @@ async function exportClips({ client, items, start, end, format, separate, grid, 
 }
 
 // Um quadro JPEG da gravação no instante t (ou ao vivo, se t for null), no tamanho pedido.
-async function grabFrame(client, channel, t, scale) {
-  const vf = `scale=${scale},setsar=1`;
+async function grabFrame(client, channel, t, scale, rot = 0) {
+  const vf = rotated(`scale=${scale},setsar=1`, rot);
   if (t == null) {
     return runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', '-rtsp_transport', 'tcp',
       '-i', client.liveUrl(channel, 0), '-frames:v', '1', '-vf', vf, '-q:v', '2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
@@ -183,8 +194,8 @@ async function grabFrame(client, channel, t, scale) {
   { input: res, capture: true });
 }
 
-async function snapshot({ client, channel, name, t, dir }) {
-  const jpg = await grabFrame(client, channel, t, '1920:1080');
+async function snapshot({ client, channel, name, t, dir, rot = 0 }) {
+  const jpg = await grabFrame(client, channel, t, '1920:1080', rot);
   if (!jpg.length) throw new Error('não veio imagem do DVR');
   const when = t ?? (await client.currentTime());
   const out = uniquePath(dir, `${safeName(name)}_${stamp(when)}`, '.jpg');
@@ -192,9 +203,20 @@ async function snapshot({ client, channel, name, t, dir }) {
   return out;
 }
 
-async function thumbnail({ client, channel, t }) {
-  const jpg = await grabFrame(client, channel, t, '320:180');
+async function thumbnail({ client, channel, t, rot = 0 }) {
+  const jpg = await grabFrame(client, channel, t, '320:180', rot);
   return jpg.length ? `data:image/jpeg;base64,${jpg.toString('base64')}` : null;
 }
 
-module.exports = { exportClips, snapshot, thumbnail };
+// Gira uma foto JPEG (a foto rápida do DVR, que vem deitada como a câmera).
+async function rotateJpeg(jpg, rot) {
+  if (!rotFilter(rot)) return jpg;
+  const { PassThrough } = require('node:stream');
+  const input = new PassThrough();
+  input.end(jpg);
+  return runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', 'pipe:0',
+    '-vf', `scale=640:360,setsar=1,${rotFilter(rot)}`, '-frames:v', '1', '-q:v', '3', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+  { input, capture: true });
+}
+
+module.exports = { exportClips, snapshot, thumbnail, rotateJpeg };

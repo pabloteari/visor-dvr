@@ -14,7 +14,7 @@
   document.addEventListener('dvrpanel:tab', (e) => {
     if (e.detail === 'rec') loadRec();
     if (e.detail === 'hd') loadHd();
-    if (e.detail === 'alerts') loadEmail();
+    if (e.detail === 'alerts') { loadPush(); loadEmail(); }
     if (e.detail === 'dvr') { loadNet(); loadMaint(); loadVersion(); loadPassUsers(); }
   });
 
@@ -39,7 +39,7 @@
   }
 
   // Estimativa: bits por segundo das câmeras que gravam. Calibrada pelos dias que o HD guarda hoje.
-  const load = (cams) => cams.filter((c) => c.record !== 'off').reduce((a, c) => a + c.bitRate, 0);
+  const load = (cams) => cams.filter((c) => c.record !== 'off').reduce((a, c) => a + c.bitRate + (c.light ? c.lightKbps : 0), 0);
   function estimate() {
     const box = $('recEstimate');
     if (!recBase || !recBase.total || !recCams) { box.textContent = ''; return; }
@@ -87,7 +87,11 @@
       for (const v of c.caps.codecs) codec.add(new Option(v, v));
       codec.value = c.codec;
       codec.onchange = () => { c.codec = codec.value; dirtyRec(); };
-      row.append(el('span', { class: 'num' }, String(c.channel)), name, rec, res, fps, el('span', { class: 'kbps' }, br, ' kbps'), ctl, codec);
+      const light = el('input', { type: 'checkbox', checked: c.light,
+        title: `Gravar também a versão leve (${c.lightKbps} kbps): 4× e 16× ficam mais leves para o DVR. Usa ~${Math.round((c.lightKbps / c.bitRate) * 100)}% a mais de HD nesta câmera.` });
+      light.onchange = () => { c.light = light.checked; dirtyRec(); };
+      row.append(el('span', { class: 'num' }, String(c.channel)), name, rec, res, fps, el('span', { class: 'kbps' }, br, ' kbps'), ctl, codec,
+        el('label', { class: 'check' }, light));
       body.append(row);
     }
     dirtyRec();
@@ -155,6 +159,51 @@
       msg('hdMsg', errMsg(e), true);
     }
   }
+
+  // ---------- alerta do celular (Guardian) ----------
+  let push = null;
+  let pushSaved = '';
+  async function loadPush() {
+    try {
+      push = await guarded(() => more.push());
+      pushSaved = JSON.stringify(push.channels);
+      const box = $('puCams');
+      box.innerHTML = '';
+      // O que o Guardian assina, por câmera (juntando todos os celulares cadastrados).
+      const subs = {};
+      for (const ph of push.phones) for (const s of ph) for (const ch of s.channels) (subs[ch] ||= new Set()).add(s.code);
+      for (const c of S.channels) {
+        const v = push.channels[c.channel];
+        if (!v) continue;
+        const mk = (k, t) => { const i = el('input', { type: 'checkbox', checked: v[k] }); i.onchange = () => { v[k] = i.checked; dirtyPush(); }; return el('label', { class: 'check', title: t }, i); };
+        const s = subs[c.channel] || new Set();
+        const gets = [s.has('VideoMotion') || s.has('SmartMotionHuman') ? 'movimento' : '', s.has('VideoBlind') || s.has('VideoLoss') ? 'problemas' : ''].filter(Boolean);
+        box.append(el('div', { class: 'row' }, el('span', {}, `${c.channel}. ${c.name}`),
+          mk('motion', 'O DVR manda alerta de movimento desta câmera para o celular'),
+          mk('problem', 'O DVR manda alerta de câmera tampada / sem sinal para o celular'),
+          el('small', { class: gets.length ? '' : 'muted', title: 'O que o Guardian está assinando para esta câmera' },
+            gets.length ? `Guardian: ${gets.join(', ')}` : 'Guardian não assina')));
+      }
+      const withCams = push.phones.filter((ph) => ph.some((s) => s.channels.length));
+      const motionAny = push.phones.some((ph) => ph.some((s) => s.code === 'VideoMotion' || s.code === 'SmartMotionHuman'));
+      $('puPhones').textContent = `${push.phones.length} celular(es) cadastrado(s) no DVR, ${withCams.length} com câmeras assinadas.` +
+        (motionAny ? '' : ' Nenhum assina "movimento": para receber alerta de movimento no celular, ative no Guardian (dispositivo → notificações → detecção de movimento).');
+      $('puBox').hidden = false;
+      dirtyPush();
+      msg('puMsg', '');
+    } catch (e) {
+      msg('puMsg', errMsg(e), true);
+    }
+  }
+  function dirtyPush() { $('puSave').disabled = !push || JSON.stringify(push.channels) === pushSaved; }
+  $('puSave').onclick = async () => {
+    $('puSave').disabled = true;
+    try {
+      const r = await guarded(() => more.savePush({ channels: push.channels }));
+      toast(r ? 'Alertas do celular salvos no DVR. Dá para desfazer na aba Histórico.' : 'Nada mudou.');
+      loadPush();
+    } catch (e) { msg('puMsg', errMsg(e), true); dirtyPush(); }
+  };
 
   // ---------- e-mail do DVR (aba Avisos) ----------
   let email = null;
@@ -290,6 +339,6 @@
     } catch (e) { toast(errMsg(e)); }
   };
 
-  window.__dvrpanel2 = { loadRec, get recCams() { return recCams; }, loadHd, loadEmail };
+  window.__dvrpanel2 = { loadRec, get recCams() { return recCams; }, loadHd, loadEmail, loadPush, get push() { return push; } };
   void refreshStorage;
 })();

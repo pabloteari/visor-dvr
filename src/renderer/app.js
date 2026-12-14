@@ -10,6 +10,7 @@ api.onFullScreen((on) => document.body.classList.toggle('fullscreen', on));
 
 const ICON_ATTRS = 'class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
 const ICON_MINI = `<svg ${ICON_ATTRS}><rect x="3.5" y="5" width="17" height="14" rx="3"/><rect x="12" y="12" width="6" height="4.5" rx="1" fill="currentColor"/></svg>`;
+const ICON_ROT = `<svg ${ICON_ATTRS}><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg>`;
 const ICON_SNAP = `<svg ${ICON_ATTRS}><path d="M4 9.5A2.5 2.5 0 0 1 6.500 7h1.2l1.4-2h5.800l1.400 2h1.200A2.500 2.500 0 0 1 20 9.500v7a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 16.500z"/><circle cx="12" cy="13" r="3.2"/></svg>`;
 
 // Ao trocar de horário, a conexão antiga é fechada de propósito e o mpegts.js avisa "Early-EOF".
@@ -69,6 +70,8 @@ const S = {
   single: null,         // canal ampliado (duplo clique) ou null
   day: 0,
   recs: {},             // canal -> [{start,end,motion}] do dia exibido
+  rotation: {},         // canal -> graus (0, 90, 180, 270)
+  startGen: 0,
   hadRec: new Set(),    // canais com gravação (hoje ou ontem)
   tiles: new Map(),     // canal -> { el, video, state, player, gen, lastT, stallSince, zoom }
 };
@@ -132,6 +135,31 @@ function applyShown(shown, save = true) {
   else { S.paused = false; startAll(at); }
 }
 
+// ---------- giro da imagem ----------
+function applyRotationClass(t, deg) {
+  t.el.classList.toggle('rotated', deg === 90 || deg === 270);
+  t.el.classList.toggle('rot180', deg === 180);
+  t.el.querySelector('.rot').title = `Girar a imagem 90° (agora: ${deg}°). Vale também para fotos e recortes.`;
+}
+
+async function rotate(ch) {
+  const next = ((S.rotation[ch] || 0) + 90) % 360;
+  try {
+    await api.setRotation({ channel: ch, degrees: next });
+  } catch (e) { toast(errMsg(e)); return; }
+  S.rotation[ch] = next;
+  const t = S.tiles.get(ch);
+  if (!t) return;
+  applyRotationClass(t, next);
+  t.video.removeAttribute('poster'); // o quadro guardado está na posição antiga
+  for (const k of [...thumbs.keys()]) if (k.startsWith(`${ch}:`)) thumbs.delete(k);
+  document.dispatchEvent(new CustomEvent('rotation:changed', { detail: ch }));
+  toast(next ? `Imagem girada ${next}°.` : 'Imagem na posição original.');
+  if (S.paused) return;
+  if (S.mode === 'live') startTile(ch);
+  else startTile(ch, Math.floor(position()));
+}
+
 // ---------- grade ----------
 function buildGrid() {
   const grid = $('grid');
@@ -144,6 +172,7 @@ function buildGrid() {
     el.innerHTML = '<video muted playsinline></video><div class="state"></div>' +
       '<div class="name" draggable="true" title="Arraste para mudar a ordem"></div>' +
       '<div class="tools"><button class="zoomLabel" title="Zoom (roda do mouse). Clique para voltar a 1×">1×</button>' +
+      `<button class="rot" title="Girar a imagem 90° (câmera montada de lado). Vale também para fotos e recortes.">${ICON_ROT}</button>` +
       `<button class="mini" title="Mini janela: esta câmera ao vivo, sempre por cima">${ICON_MINI}</button>` +
       `<button class="snap" title="Salvar foto deste quadro">${ICON_SNAP}</button></div>`;
     el.querySelector('.name').textContent = chName(ch);
@@ -163,6 +192,8 @@ function bindTile(ch, t) {
   el.querySelector('.zoomLabel').onclick = (e) => { e.stopPropagation(); setZoom(t, 1, 0, 0); };
   el.querySelector('.snap').onclick = (e) => { e.stopPropagation(); takeSnapshot(ch); };
   el.querySelector('.mini').onclick = (e) => { e.stopPropagation(); api.openMini({ channel: ch }); };
+  el.querySelector('.rot').onclick = (e) => { e.stopPropagation(); rotate(ch); };
+  applyRotationClass(t, S.rotation[ch] || 0);
 
   // Zoom digital: roda do mouse aproxima em torno do cursor; arrastar move a imagem.
   el.addEventListener('wheel', (e) => {
@@ -264,7 +295,7 @@ function setLoading(t, on, text = '') {
 // Sem quadro guardado: busca uma imagem rápida para preencher (foto do ao vivo ou miniatura da gravação).
 async function placeholder(ch, t, gen, start) {
   try {
-    const src = S.mode === 'live' ? await api.liveFrame({ channel: ch }) : await api.thumb({ channel: ch, t: start });
+    const src = S.mode === 'live' ? await api.liveFrame({ channel: ch, rotate: true }) : await api.thumb({ channel: ch, t: start });
     if (src && gen === t.gen && t.el.classList.contains('loading') && !t.video.poster) t.video.poster = src;
   } catch { /* fica o fundo animado */ }
 }
@@ -348,10 +379,18 @@ function startAll(start) {
     S.pbStart = Math.floor(start);
     S.pbSpeed = S.speed;
   }
+  const stagger = S.mode === 'playback' && S.pbSpeed >= 4 ? 300 : 0;
+  const gen = ++S.startGen;
+  let n = 0;
   for (const [ch, t] of S.tiles) {
     if (!visibleChannels().includes(ch)) stopTile(t);
     else if (S.mode === 'playback' && !chCovered(ch, S.pbStart)) noRecording(t);
-    else startTile(ch, S.pbStart);
+    else if (!stagger || n === 0) { n++; startTile(ch, S.pbStart); }
+    else {
+      const at = S.pbStart;
+      setLoading(t, true, `Carregando ${fmtBr(at).slice(11)}…`);
+      setTimeout(() => { if (gen === S.startGen) startTile(ch, at); }, stagger * n++);
+    }
   }
   updateModeUi();
 }
@@ -590,9 +629,25 @@ function tick() {
 // Atualiza as gravações do dia de hoje (novos trechos e movimentos) a cada minuto.
 setInterval(() => { if (S.channels.length && S.day === dayOf(dvrNow())) refreshToday(); }, 60000);
 async function refreshToday() {
+  // Só os últimos minutos: busca a partir do fim do último trecho conhecido (com 10 min de folga,
+  // porque o trecho em gravação vai crescendo e marcas de movimento chegam depois).
+  // Com a gravação tocando em 4x/16x, espera: o DVR atende uma busca de cada vez e a reprodução trava.
+  if (S.mode === 'playback' && S.pbSpeed >= 4 && !S.paused) return;
+  const chs = S.channels.map((c) => c.channel);
+  let from = S.day;
+  for (const ch of chs) for (const r of S.recs[ch] || []) from = Math.max(from, r.end);
+  from = Math.max(S.day, Math.min(from, Math.floor(dvrNow())) - 600);
+  const day = S.day;
   try {
-    S.recs = await api.recordings({ channels: S.channels.map((c) => c.channel), start: S.day, end: S.day + 86399 });
+    const fresh = await api.recordings({ channels: chs, start: from, end: Math.min(day + 86399, Math.floor(dvrNow()) + 60) });
+    if (day !== S.day) return;
+    for (const ch of chs) {
+      const keep = (S.recs[ch] || []).filter((r) => r.end < from);
+      const add = (fresh[ch] || []).filter((r) => r.end >= from);
+      S.recs[ch] = [...keep, ...add].sort((a, b) => a.start - b.start);
+    }
     drawRows();
+    document.dispatchEvent(new Event('recs:changed'));
   } catch { /* tenta no próximo minuto */ }
 }
 
@@ -797,6 +852,8 @@ async function init() {
   // Monta a grade já, com as câmeras que gravavam da última vez, e liga o ao vivo.
   // A busca de gravações (lenta no DVR, até ~15 s) vem depois, em segundo plano.
   S.hadRec = new Set(pref.get('hadRec', []));
+  S.rotation = await api.rotation().catch(() => ({}));
+  for (const k of Object.keys(S.rotation)) S.rotation[k] = Number(S.rotation[k]) || 0;
   S.recs = {};
   S.recsLoading = true;
   S.shown = computeShown();
@@ -823,16 +880,28 @@ async function init() {
 }
 
 // Busca hoje e ontem: uma câmera que gravou ontem mas não hoje ainda conta como "grava".
+// Hoje primeiro (a linha do tempo aparece logo); ontem só para as câmeras sem nada hoje, para saber
+// se elas gravam (uma câmera que gravou ontem e não hoje continua na grade).
 async function loadDayAllChannels(day) {
   const chs = S.channels.map((c) => c.channel);
-  let recs = {};
+  let today = {};
   try {
-    recs = await api.recordings({ channels: chs, start: day - 86400, end: day + 86399 });
+    today = await api.recordings({ channels: chs, start: day, end: day + 86399 });
   } catch { /* sem gravações */ }
+  if (day !== S.day) return; // o usuário já trocou de dia
   S.recs = {};
-  for (const ch of chs) S.recs[ch] = (recs[ch] || []).filter((s) => s.end > day);
+  for (const ch of chs) S.recs[ch] = today[ch] || [];
+  const secs = (list) => (list || []).reduce((a, r) => a + (r.end - r.start), 0);
   // Conta como "câmera que grava" só com pelo menos 1 min gravado (um segundo solto não conta).
-  S.hadRec = new Set(chs.filter((ch) => (recs[ch] || []).reduce((a, r) => a + (r.end - r.start), 0) >= 60));
+  const has = new Set(chs.filter((ch) => secs(today[ch]) >= 60));
+  const missing = chs.filter((ch) => !has.has(ch));
+  if (missing.length) {
+    try {
+      const y = await api.recordings({ channels: missing, start: day - 86400, end: day - 1 });
+      for (const ch of missing) if (secs(y[ch]) >= 60) has.add(ch);
+    } catch { /* fica só com hoje */ }
+  }
+  S.hadRec = has;
 }
 
 // ---------- eventos ----------
@@ -963,7 +1032,7 @@ api.onOpenAt(({ channel, t }) => {
 // Ganchos para o teste automatizado (scripts/smoke.js).
 window.__visor = {
   S, seek, goLive, togglePause, toggleSingle, setCut, runCut, position, fmt, parseBr,
-  setSpeed, jumpEvent, takeSnapshot, setZoom, applyShown, requestThumb, thumbs, motionStarts,
+  setSpeed, jumpEvent, takeSnapshot, setZoom, applyShown, requestThumb, thumbs, motionStarts, rotate,
 };
 
 updateModeUi();

@@ -144,6 +144,12 @@
   $('motionClose').onclick = () => show(false);
   $('motionCam').onchange = () => { $('motionList').scrollTop = 0; render(); };
   document.addEventListener('recs:changed', render);
+  // Câmera girada: as miniaturas guardadas ficaram na posição antiga.
+  document.addEventListener('rotation:changed', (e) => {
+    for (const k of [...cache.keys()]) if (k.startsWith(`${e.detail}:`)) cache.delete(k);
+    signature = '';
+    render();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open || $('dvrPanel').open) return;
     if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) show($('motionPanel').hidden);

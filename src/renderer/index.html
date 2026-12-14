@@ -228,10 +228,10 @@
     <section class="pane" data-pane="rec" hidden>
       <div class="pane-bar"><span id="recEstimate" class="hd"></span><span class="spacer"></span><span class="msg" id="recMsg"></span></div>
       <div class="rec-table">
-        <div class="row head"><span>#</span><span>Nome</span><span>Gravar</span><span>Resolução</span><span>Quadros</span><span>Taxa</span><span>Controle</span><span>Codec</span></div>
+        <div class="row head"><span>#</span><span>Nome</span><span>Gravar</span><span>Resolução</span><span>Quadros</span><span>Taxa</span><span>Controle</span><span>Codec</span><span title="Gravar também a versão leve (usada em 4× e 16×)">Leve</span></div>
         <div id="recRows"></div>
       </div>
-      <p class="hint">A taxa (kbps) é o que mais pesa no HD: com CBR, mudar os quadros por segundo não muda o espaço, só deixa cada quadro mais nítido (menos quadros) ou o movimento mais suave (mais quadros). VBR economiza quando a cena fica parada. Cada câmera a mais gravando divide o HD: menos dias guardados.</p>
+      <p class="hint">A taxa (kbps) é o que mais pesa no HD: com CBR, mudar os quadros por segundo não muda o espaço, só deixa cada quadro mais nítido (menos quadros) ou o movimento mais suave (mais quadros). VBR economiza quando a cena fica parada. Cada câmera a mais gravando divide o HD: menos dias guardados. "Leve": o DVR grava também uma cópia pequena (352×240), que o app usa em 4× e 16× na grade para não sobrecarregar o DVR (~12% a mais de HD por câmera).</p>
       <div class="actions">
         <button id="recUndo" disabled>Descartar</button>
         <button id="recSave" class="primary" disabled>Salvar no DVR</button>
@@ -259,6 +259,18 @@
         <div id="alCams"></div>
       </div>
       <p class="hint">Clique no aviso para abrir a câmera naquele momento. Avisos de câmera tampada ou sem sinal: no máximo um a cada 30 min.</p>
+
+      <h3>Alertas no celular (Guardian)</h3>
+      <p class="msg" id="puMsg"></p>
+      <div id="puBox" hidden>
+        <p class="hint">O DVR manda o alerta para a nuvem Intelbras quando a câmera tem o envio ligado aqui. O celular só recebe os eventos que o Guardian assina (isso muda no próprio Guardian: dispositivo → notificações).</p>
+        <div class="al-cams">
+          <div class="row head"><span>Câmera</span><span>Movimento</span><span>Tampada / sem sinal</span><span></span></div>
+          <div id="puCams"></div>
+        </div>
+        <div id="puPhones" class="hint"></div>
+        <div class="actions"><button id="puSave" class="primary" disabled>Salvar alertas do celular</button></div>
+      </div>
 
       <h3>E-mail do próprio DVR (funciona com o computador desligado)</h3>
       <p class="msg" id="emMsg"></p>

@@ -66,6 +66,10 @@ class DahuaClient {
   }
 
   send(uri, timeout, auth) {
+    if (process.env.VISOR_DEBUG && auth) {
+      const t0 = Date.now();
+      console.log(`[http ${t0 % 100000}] ${uri.replace(/\?.*?(action=\w+).*/, ' $1').slice(0, 60)}`);
+    }
     return new Promise((resolve, reject) => {
       const headers = auth ? { Authorization: auth } : {};
       const req = http.get({ host: this.host, port: this.port, path: uri, headers, timeout }, resolve);
@@ -124,7 +128,32 @@ class DahuaClient {
   }
 
   // Lista os trechos gravados de um canal entre start e end (segundos ingênuos).
+  // Em buscas longas o DVR às vezes responde "nada" para um canal que grava (visto com 2 dias e
+  // ~2.000 trechos): busca em janelas de até 12 h e junta.
   async findRecordings(channel, start, end) {
+    const WIN = 12 * 3600;
+    if (end - start <= WIN + 3600) return this.findRecordingsOnce(channel, start, end);
+    const out = [];
+    for (let a = start; a < end; a += WIN) {
+      for (const r of await this.findRecordingsOnce(channel, a, Math.min(end, a + WIN))) {
+        const last = out[out.length - 1];
+        // O mesmo arquivo pode vir nas duas janelas (começa numa e termina na outra).
+        if (last && r.start === last.start && r.end === last.end) continue;
+        out.push(r);
+      }
+    }
+    return out;
+  }
+
+  // Vídeo primeiro: o DVR atende uma coisa pesada de cada vez, e uma busca de gravações segura o
+  // início de um download por vários segundos. As buscas esperam (até 8 s) os vídeos começarem.
+  async clipsIdle(maxMs = 8000) {
+    const t0 = Date.now();
+    while ((this.pendingClips || 0) > 0 && Date.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 100));
+  }
+
+  async findRecordingsOnce(channel, start, end) {
+    await this.clipsIdle();
     const enc = (s) => encodeURIComponent(fromSec(s));
     const obj = parseKv(await this.getText('/cgi-bin/mediaFileFind.cgi?action=factory.create')).result;
     if (!obj) throw new Error('DVR não criou a busca de gravações');
@@ -176,6 +205,7 @@ class DahuaClient {
 
   // Início da gravação mais antiga do canal (o HD apaga o mais velho quando enche).
   async oldestRecording(channel) {
+    await this.clipsIdle();
     const obj = parseKv(await this.getText('/cgi-bin/mediaFileFind.cgi?action=factory.create')).result;
     if (!obj) return null;
     try {
@@ -205,10 +235,17 @@ class DahuaClient {
   }
 
   // Abre o download do intervalo gravado (arquivo .dav). Devolve a resposta HTTP.
-  async openClip(channel, start, end) {
+  // sub: 0 = qualidade principal, 1 = versão leve (só existe se o DVR estiver gravando ela).
+  async openClip(channel, start, end, { sub = 0 } = {}) {
     const enc = (s) => encodeURIComponent(fromSec(s));
-    const res = await this.rawGet(`/cgi-bin/loadfile.cgi?action=startLoad&channel=${channel}` +
-      `&subtype=0&startTime=${enc(start)}&endTime=${enc(end)}`, { timeout: 60000 });
+    this.pendingClips = (this.pendingClips || 0) + 1;
+    let res;
+    try {
+      res = await this.rawGet(`/cgi-bin/loadfile.cgi?action=startLoad&channel=${channel}` +
+        `&subtype=${sub === 1 ? 1 : 0}&startTime=${enc(start)}&endTime=${enc(end)}`, { timeout: 60000 });
+    } finally {
+      this.pendingClips--;
+    }
     if (res.statusCode !== 200) {
       res.resume();
       throw new Error(`DVR recusou o download (HTTP ${res.statusCode})`);

@@ -3,7 +3,7 @@ const path = require('node:path');
 const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, powerMonitor, nativeTheme } = require('electron');
 const { DahuaClient } = require('./dahua');
 const { StreamServer, SPEEDS } = require('./streams');
-const { exportClips, snapshot, thumbnail } = require('./exporter');
+const { exportClips, snapshot, thumbnail, rotateJpeg } = require('./exporter');
 const config = require('./config');
 const autostart = require('./autostart');
 const { MiniWindow } = require('./mini');
@@ -155,9 +155,18 @@ function ipInUse(ip) {
   });
 }
 
+// Busca pesada no DVR com gravação acelerada tocando: espera (até "max" ms). O DVR atende uma
+// coisa pesada de cada vez, e o vídeo trava enquanto ele procura no registro ou nas gravações.
+async function waitPlaybackIdle(max = 60000) {
+  const t0 = Date.now();
+  while (streams?.isFastActive() && Date.now() - t0 < max) await new Promise((r) => setTimeout(r, 500));
+}
+
 // Saúde do HD: confere a cada 6 h e avisa se aparecer problema novo.
 let lastHdProblems = '';
 async function checkHd(notify = true) {
+  // Conferência automática com gravação acelerada tocando: deixa para daqui a 5 min.
+  if (notify && streams?.isFastActive()) { setTimeout(() => checkHd(), 5 * 60000).unref(); return null; }
   try {
     const c = adminClient();
     const h = await dvrmore.storageHealth(c, await c.currentTime());
@@ -171,6 +180,23 @@ async function checkHd(notify = true) {
     console.error('[hd]', e.message);
     return null;
   }
+}
+
+// --- giro por câmera e versão leve gravada ---
+const ROTATIONS = [0, 90, 180, 270];
+const rotationOf = (ch) => { const r = Number(cfg?.rotation?.[ch]); return ROTATIONS.includes(r) ? r : 0; };
+// Quais câmeras o DVR grava também na versão leve (usada nas acelerações). Atualiza a cada 10 min.
+let lightRec = new Set();
+async function refreshLightRec() {
+  try {
+    const rm = dvrset.kv(await adminClient().getText('/cgi-bin/configManager.cgi?action=getConfig&name=RecordMode'));
+    const s = new Set();
+    for (const [k, v] of Object.entries(rm)) {
+      const m = /^RecordMode\[(\d+)\]\.ModeExtra1$/.exec(k);
+      if (m && v !== '2') s.add(Number(m[1]) + 1);
+    }
+    lightRec = s;
+  } catch { /* fica o que já sabia */ }
 }
 
 // --- validação de entrada vinda da interface ---
@@ -350,9 +376,13 @@ function registerIpc() {
   });
   ipcMain.handle('dvrmore:saveRecording', (_e, { cams }) => asAdmin(async (c) => {
     const entry = await dvrmore.writeRecording(c, cams);
+    refreshLightRec();
     for (const x of cams || []) if (x.name && channelNames[x.channel]) channelNames[x.channel] = String(x.name).trim();
     return Boolean(entry);
   }));
+  // ---- alerta do celular (Guardian) ----
+  ipcMain.handle('dvrmore:push', () => asAdmin((c) => dvrmore.readPush(c)).then(strip));
+  ipcMain.handle('dvrmore:savePush', (_e, { channels }) => asAdmin((c) => dvrmore.writePush(c, channels || {})));
   // ---- HD ----
   ipcMain.handle('dvrmore:health', () => checkHd(false));
   // ---- e-mail ----
@@ -481,16 +511,23 @@ function registerIpc() {
     const out = {};
     for (const ch of channels) checkChannel(ch);
     let failed = 0;
-    for (const ch of channels) {
-      try {
-        out[ch] = await c.findRecordings(ch, start, end);
-      } catch (err) {
-        failed++;
-        out[ch] = [];
-        console.error(`[gravações canal ${ch}]`, err.message);
-        if (/senha|tempo esgotado|ECONN|EHOST/i.test(err.message) && failed === channels.length) throw err;
+    let lastErr = null;
+    // 3 canais por vez: o DVR responde cada busca devagar, mas atende várias juntas (~2× mais rápido).
+    let next = 0;
+    await Promise.all([0, 1, 2].map(async () => {
+      while (next < channels.length) {
+        const ch = channels[next++];
+        try {
+          out[ch] = await c.findRecordings(ch, start, end);
+        } catch (err) {
+          failed++;
+          lastErr = err;
+          out[ch] = [];
+          console.error(`[gravações canal ${ch}]`, err.message);
+        }
       }
-    }
+    }));
+    if (lastErr && failed === channels.length && /senha|tempo esgotado|ECONN|EHOST/i.test(lastErr.message)) throw lastErr;
     return out;
   });
 
@@ -514,6 +551,7 @@ function registerIpc() {
 
   ipcMain.handle('dvr:storage', async (_e, { channels }) => {
     if (!Array.isArray(channels)) throw new Error('canais inválidos');
+    await waitPlaybackIdle();
     const c = getClient();
     const { total, used } = await c.storage();
     let oldest = null;
@@ -528,13 +566,26 @@ function registerIpc() {
   ipcMain.handle('media:thumb', (_e, { channel, t }) => {
     checkChannel(channel);
     if (!isTime(t)) throw new Error('horário inválido');
-    return thumbnail({ client: getClient(), channel, t: Math.floor(t) });
+    return thumbnail({ client: getClient(), channel, t: Math.floor(t), rot: rotationOf(channel) });
   });
 
-  ipcMain.handle('media:liveFrame', async (_e, { channel }) => {
+  // rotate: true na grade (gira como a câmera); o painel de ajustes pede a foto sem girar,
+  // porque a área de movimento e a privacidade são marcadas na imagem original do DVR.
+  ipcMain.handle('media:liveFrame', async (_e, { channel, rotate }) => {
     checkChannel(channel);
-    const jpg = await getClient().snapshotJpeg(channel);
-    return jpg.length > 1000 ? `data:image/jpeg;base64,${jpg.toString('base64')}` : null;
+    let jpg = await getClient().snapshotJpeg(channel);
+    if (jpg.length <= 1000) return null;
+    if (rotate === true && rotationOf(channel)) jpg = await rotateJpeg(jpg, rotationOf(channel)).catch(() => jpg);
+    return `data:image/jpeg;base64,${jpg.toString('base64')}`;
+  });
+  ipcMain.handle('cam:rotation', () => Object.fromEntries(Object.keys(channelNames).map((ch) => [ch, rotationOf(Number(ch))])));
+  ipcMain.handle('cam:setRotation', (_e, { channel, degrees }) => {
+    checkChannel(channel);
+    if (!ROTATIONS.includes(degrees)) throw new Error('giro inválido');
+    cfg.rotation = { ...(cfg.rotation || {}), [channel]: degrees };
+    if (!degrees) delete cfg.rotation[channel];
+    config.save(cfg);
+    return degrees;
   });
 
   ipcMain.handle('media:snapshot', (_e, { channel, name, t }) => {
@@ -542,7 +593,7 @@ function registerIpc() {
     if (t != null && !isTime(t)) throw new Error('horário inválido');
     return snapshot({
       client: getClient(), channel, name: String(name || `Canal ${channel}`),
-      t: t == null ? null : Math.floor(t), dir: cfg.outDir || app.getPath('videos'),
+      t: t == null ? null : Math.floor(t), dir: cfg.outDir || app.getPath('videos'), rot: rotationOf(channel),
     });
   });
 
@@ -572,6 +623,7 @@ function registerIpc() {
       start: Math.floor(start), end: Math.floor(end), format, separate: Boolean(separate), grid: Boolean(grid),
       dir: cfg.outDir || app.getPath('videos'),
       onProgress: (p) => e.sender.send('export:progress', p),
+      getRotation: rotationOf,
     });
   });
 
@@ -592,7 +644,7 @@ app.whenReady().then(async () => {
   if (!app.hasSingleInstanceLock()) return;
   nativeTheme.themeSource = 'dark'; // a interface é sempre escura, inclusive o fundo translúcido
   cfg = config.load();
-  streams = new StreamServer(getClient);
+  streams = new StreamServer(getClient, { getRotation: rotationOf, getLightRec: (ch) => lightRec.has(ch) });
   await streams.listen();
   registerIpc();
   createTray();
@@ -600,6 +652,8 @@ app.whenReady().then(async () => {
   startEvents();
   // HD: primeira conferência 1 min depois de abrir, depois a cada 6 h.
   setTimeout(() => checkHd(), 60000).unref();
+  setTimeout(() => refreshLightRec(), 5000).unref();
+  setInterval(() => refreshLightRec(), 10 * 60000).unref();
   setInterval(() => checkHd(), 6 * 3600 * 1000).unref();
   // Prévia de imagem que ficou pela metade (app fechado no meio): volta os valores originais.
   setTimeout(() => {

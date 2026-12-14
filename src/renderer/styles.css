@@ -106,6 +106,8 @@ body.mac.fullscreen .bar { padding-left: 12px; }
 .tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 .tile video { width: 100%; height: 100%; object-fit: fill; display: block; background: transparent; transition: filter .25s; transform-origin: 0 0; }
 .tile.single-hidden { display: none; }
+/* câmera girada 90°/270°: o vídeo vem em pé; cabe inteiro no quadro, com faixas pretas */
+.tile.rotated video { object-fit: contain; }
 .tile.zoomed { cursor: grab; }
 .tile.panning { cursor: grabbing; }
 .tile.drag-over::after { box-shadow: inset 0 0 0 3px var(--accent); }
@@ -171,7 +173,7 @@ button.live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(
   background: var(--overlay); backdrop-filter: var(--blur); border: 1px solid var(--edge); box-shadow: var(--shine), 0 10px 30px rgba(0,0,0,.4);
   padding: 4px 6px; border-radius: 12px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tip span { display: block; padding: 0 4px; }
-.tip img { display: none; width: 240px; height: 135px; object-fit: fill; margin: 2px 0 4px; border-radius: 8px; background: #000; }
+.tip img { display: none; width: 240px; height: 135px; object-fit: contain; margin: 2px 0 4px; border-radius: 8px; background: #000; }
 .tip.has-img img { display: block; }
 
 /* ---------- recorte ---------- */
@@ -205,7 +207,7 @@ button.live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(
   background: var(--overlay); backdrop-filter: var(--blur); border: 1px solid var(--edge); }
 .motion li button { display: block; width: 100%; height: auto; padding: 0; text-align: left; overflow: hidden; border-radius: 12px; }
 .motion li button.current { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.motion img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: fill; background: rgba(0,0,0,.4); }
+.motion img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: rgba(0,0,0,.4); }
 .motion .info { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 5px 10px 6px; font-variant-numeric: tabular-nums; }
 .motion .info small { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -280,13 +282,14 @@ button.danger { color: #ff8079; border-color: rgba(255,69,58,.35); }
 .tile.motion-now .alarm { display: block; }
 .tile.problem .alarm { display: block; background: rgba(255,214,10,.9); color: #000; }
 @media (max-width: 900px) { .cam-body { grid-template-columns: 1fr; } }
-.rec-table .row { display: grid; grid-template-columns: 26px minmax(130px, 1.4fr) 1.3fr 0.8fr 0.7fr 1fr 0.7fr 0.7fr; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 10px; }
+.rec-table .row { display: grid; grid-template-columns: 26px minmax(130px, 1.4fr) 1.3fr 0.8fr 0.7fr 1fr 0.7fr 0.7fr 40px; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 10px; }
 .rec-table .row:nth-child(odd) { background: var(--glass); }
 .rec-table .row.head { color: var(--muted); font-size: 12px; background: none; }
 .rec-table input, .rec-table select { width: 100%; min-width: 0; height: 28px; }
 .rec-table .kbps { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .rec-table .kbps input { width: 80px; }
 .rec-table .num { color: var(--muted); text-align: center; }
+.rec-table label.check { margin: 0; justify-content: center; }
 .disk { padding: 10px 12px; border-radius: 12px; background: var(--glass); margin: 8px 0; }
 .disk small { color: var(--muted); }
 .bar-h { height: 8px; border-radius: 999px; background: var(--glass-2); margin: 8px 0 6px; overflow: hidden; }
