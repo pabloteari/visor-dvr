@@ -175,7 +175,8 @@
       <div class="pane-bar">
         <select id="dvrCam" title="Câmera"></select>
         <div class="group">
-          <button id="dvrToolMotion" class="on" title="Desenhar a área onde o movimento conta">Área de movimento</button>
+          <button id="dvrToolImage" class="on" title="Foto limpa, para ajustar brilho, contraste e cor">Imagem</button>
+          <button id="dvrToolMotion" title="Desenhar a área onde o movimento conta">Área de movimento</button>
           <button id="dvrToolCover" title="Tampar partes da imagem (privacidade)">Privacidade</button>
         </div>
         <button id="dvrPhotoRefresh" title="Atualizar a foto da câmera">Atualizar foto</button>
@@ -185,8 +186,8 @@
       <div class="cam-body" id="dvrCamBody">
         <div class="cam-left">
           <div class="photo"><img id="dvrPhoto" alt=""><canvas id="dvrCanvas"></canvas></div>
-          <p class="hint" id="dvrToolHint">Clique e arraste para marcar ou desmarcar onde o movimento conta.</p>
-          <div class="pane-bar">
+          <p class="hint" id="dvrToolHint">Foto limpa da câmera, para ajustar a imagem ao lado.</p>
+          <div class="pane-bar" id="dvrAreaBar" hidden>
             <button id="dvrAreaAll">Marcar tudo</button>
             <button id="dvrAreaNone">Limpar</button>
             <span class="spacer"></span>
@@ -196,6 +197,7 @@
         <div class="cam-right">
           <h3>Imagem</h3>
           <div id="dvrColor"></div>
+          <p class="hint">A foto mostra o efeito: na hora, aproximado; uns 2 s depois de soltar, a imagem real da câmera. Só fica gravado ao clicar em Salvar no DVR.</p>
           <h3>Movimento</h3>
           <label class="check"><input type="checkbox" id="dvrMotionOn"> Detectar movimento</label>
           <label class="slider"><span>Sensibilidade</span><input type="range" id="dvrSens" min="0" max="100"><output id="dvrSensOut"></output></label>

@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('dvr', {
   dvrset: {
     channel: (q) => ipcRenderer.invoke('dvrset:channel', q),
     saveChannel: (q) => ipcRenderer.invoke('dvrset:saveChannel', q),
+    preview: (q) => ipcRenderer.invoke('dvrset:preview', q),
+    previewEnd: (q) => ipcRenderer.invoke('dvrset:previewEnd', q),
     general: () => ipcRenderer.invoke('dvrset:general'),
     ntp: (q) => ipcRenderer.invoke('dvrset:ntp', q),
     p2p: (q) => ipcRenderer.invoke('dvrset:p2p', q),

@@ -11,8 +11,13 @@
   const MAXC = 8191;
   let model = null;      // ajustes da câmera em edição
   let saved = '';        // para saber se há mudanças não salvas
-  let tool = 'motion';   // o que o mouse desenha na imagem: 'motion' | 'cover'
+  let tool = 'image';    // o que aparece sobre a foto: 'image' (nada) | 'motion' (grade) | 'cover' (privacidade)
   let pendingRetry = null;
+  let shownColor = null;  // cor que está aplicada no DVR agora (a foto mostra esta)
+  let previewOn = false;  // há valores de prévia no DVR ainda não salvos
+  let previewTimer = null;
+  let photoBusy = false;
+  let loadSeq = 0;
 
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
@@ -79,6 +84,7 @@
   $('dvrBtn').onclick = () => open();
   $('dvrClose').onclick = () => {
     if (model && JSON.stringify(model) !== saved && !confirm('Descartar as mudanças desta câmera que não foram salvas?')) return;
+    if (model && JSON.stringify(model) !== saved) { model = JSON.parse(saved); endPreview(); }
     $('dvrPanel').close();
   };
   $('dvrPanel').addEventListener('cancel', (e) => { e.preventDefault(); $('dvrClose').click(); });
@@ -96,11 +102,17 @@
       $('dvrCam').value = String(model.channel);
       return;
     }
+    if (model && model.channel !== ch) await endPreview();
     msg('dvrCamMsg', 'Lendo a câmera…');
     $('dvrCamBody').classList.add('busy');
+    // Só vale a última câmera escolhida: uma leitura mais lenta da anterior não pode sobrescrever.
+    const req = ++loadSeq;
     try {
-      model = await set.channel({ channel: ch });
+      const m = await set.channel({ channel: ch });
+      if (req !== loadSeq) return;
+      model = m;
       saved = JSON.stringify(model);
+      shownColor = { ...model.color };
       renderCam();
       refreshPhoto();
       msg('dvrCamMsg', '');
@@ -112,14 +124,73 @@
   }
   $('dvrCam').onchange = loadCam;
 
-  async function refreshPhoto() {
-    if (!model) return;
+  // newBase: cor que a foto nova já mostra (depois de aplicar a prévia no DVR).
+  async function refreshPhoto(newBase = null) {
+    if (!model || photoBusy) return;
+    photoBusy = true;
     try {
-      const src = await api.liveFrame({ channel: model.channel });
-      if (src) $('dvrPhoto').src = src;
-    } catch { /* sem foto */ }
+      const ch = model.channel;
+      const src = await api.liveFrame({ channel: ch });
+      if (src && model && model.channel === ch) {
+        const img = $('dvrPhoto');
+        await new Promise((r) => { img.onload = r; img.onerror = r; img.src = src; });
+        if (newBase) shownColor = newBase;
+        cssPreview();
+      }
+    } catch { /* sem foto */ } finally { photoBusy = false; }
   }
-  $('dvrPhotoRefresh').onclick = refreshPhoto;
+  $('dvrPhotoRefresh').onclick = () => refreshPhoto();
+  setInterval(() => {
+    if ($('dvrPanel').open && !document.querySelector('#dvrPanel .pane[data-pane="cam"]').hidden && !previewTimer) refreshPhoto();
+  }, 2000);
+
+  // Na hora: aproxima o efeito com um filtro na foto (relativo à cor que a foto já mostra).
+  function cssPreview() {
+    if (!model || !shownColor) return;
+    const c = model.color;
+    const b = Math.max(0.1, 1 + (c.brightness - shownColor.brightness) / 80);
+    const k = Math.max(0.1, 1 + (c.contrast - shownColor.contrast) / 50);
+    const s = Math.max(0, 1 + (c.saturation - shownColor.saturation) / 50);
+    const f = `brightness(${b.toFixed(3)}) contrast(${k.toFixed(3)}) saturate(${s.toFixed(3)})`;
+    $('dvrPhoto').style.filter = f === 'brightness(1.000) contrast(1.000) saturate(1.000)' ? '' : f;
+  }
+
+  // Uns instantes depois de soltar o controle: aplica no DVR (só prévia) e traz a foto real.
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(async () => {
+      const color = { ...model.color };
+      const ch = model.channel;
+      try {
+        await guarded(() => set.preview({ channel: ch, color }));
+        previewOn = true;
+        msg('dvrCamMsg', 'Prévia no DVR. Para gravar de vez, clique em Salvar no DVR.');
+        await new Promise((r) => setTimeout(r, 1500)); // o DVR leva ~1 s para a câmera mudar
+        previewTimer = null;
+        if (model && model.channel === ch) await refreshPhoto(color);
+      } catch (e) {
+        previewTimer = null;
+        msg('dvrCamMsg', errMsg(e), true);
+      }
+    }, 600);
+  }
+
+  // Descartar: devolve ao DVR os valores de antes da prévia.
+  async function endPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = null;
+    if (!previewOn || !model) return;
+    const ch = model.channel;
+    previewOn = false;
+    try {
+      await guarded(() => set.previewEnd({ channel: ch }));
+      shownColor = JSON.parse(saved).color;
+      cssPreview();
+      setTimeout(() => refreshPhoto(), 1500);
+    } catch (e) {
+      msg('dvrCamMsg', `Não consegui desfazer a prévia: ${errMsg(e)}`, true);
+    }
+  }
 
   function dirty() {
     const d = JSON.stringify(model) !== saved;
@@ -134,7 +205,10 @@
     for (const [k, label, min, max] of sliders) {
       const out = el('output', {}, String(model.color[k]));
       const input = el('input', { type: 'range', min, max, value: model.color[k] });
-      input.oninput = () => { model.color[k] = Number(input.value); out.textContent = input.value; dirty(); };
+      input.oninput = () => {
+        if (tool !== 'image') setTool('image');
+        model.color[k] = Number(input.value); out.textContent = input.value; dirty(); cssPreview(); schedulePreview();
+      };
       box.append(el('label', { class: 'slider' }, el('span', {}, label), input, out));
     }
     $('dvrMotionOn').checked = model.motion.enable;
@@ -152,6 +226,7 @@
     renderCovers();
     draw();
     dirty();
+    cssPreview();
   }
 
   const bind = (id, fn, ev = 'change') => { $(id).addEventListener(ev, () => { if (model) { fn($(id)); dirty(); draw(); } }); };
@@ -171,18 +246,25 @@
     const bit = 1 << (COLS - 1 - c);
     model.motion.region[r] = on ? (model.motion.region[r] | bit) : (model.motion.region[r] & ~bit);
   };
+  setTool('image');
   $('dvrAreaAll').onclick = () => { model.motion.region = Array(ROWS).fill(FULL); dirty(); draw(); };
   $('dvrAreaNone').onclick = () => { model.motion.region = Array(ROWS).fill(0); dirty(); draw(); };
 
   function setTool(t) {
     tool = t;
+    $('dvrToolImage').classList.toggle('on', t === 'image');
     $('dvrToolMotion').classList.toggle('on', t === 'motion');
     $('dvrToolCover').classList.toggle('on', t === 'cover');
-    $('dvrToolHint').textContent = t === 'motion'
-      ? 'Clique e arraste para marcar ou desmarcar onde o movimento conta.'
-      : 'Arraste sobre a imagem para tampar uma área (até 4). O DVR grava a área tampada em preto.';
+    $('dvrAreaBar').hidden = t === 'image';
+    $('dvrCanvas').style.cursor = t === 'image' ? 'default' : 'crosshair';
+    $('dvrToolHint').textContent = {
+      image: 'Foto limpa da câmera, para ajustar a imagem ao lado.',
+      motion: 'Clique e arraste para marcar ou desmarcar onde o movimento conta.',
+      cover: 'Arraste sobre a imagem para tampar uma área (até 4). O DVR grava a área tampada em preto.',
+    }[t];
     draw();
   }
+  $('dvrToolImage').onclick = () => setTool('image');
   $('dvrToolMotion').onclick = () => setTool('motion');
   $('dvrToolCover').onclick = () => setTool('cover');
 
@@ -211,6 +293,7 @@
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
+    if (tool === 'image') return; // foto limpa
     const cw = w / COLS;
     const ch = h / ROWS;
     const showGrid = tool === 'motion';
@@ -248,7 +331,7 @@
     return { u: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), v: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
   };
   cv.addEventListener('mousedown', (e) => {
-    if (!model || e.button !== 0) return;
+    if (!model || e.button !== 0 || tool === 'image') return;
     const p = at(e);
     if (tool === 'motion') {
       const r = Math.min(ROWS - 1, Math.floor(p.v * ROWS));
@@ -285,15 +368,19 @@
     draw();
   });
 
-  $('dvrCamUndo').onclick = () => { model = JSON.parse(saved); renderCam(); };
+  $('dvrCamUndo').onclick = () => { model = JSON.parse(saved); renderCam(); endPreview(); msg('dvrCamMsg', ''); };
   $('dvrCamSave').onclick = async () => {
     const btn = $('dvrCamSave');
     btn.disabled = true;
     msg('dvrCamMsg', 'Salvando no DVR…');
     try {
+      clearTimeout(previewTimer);
+      previewTimer = null;
       const r = await guarded(() => set.saveChannel({ channel: model.channel, model }));
       model = r.model;
       saved = JSON.stringify(model);
+      previewOn = false;
+      shownColor = { ...model.color };
       renderCam();
       msg('dvrCamMsg', r.changed ? 'Salvo no DVR. Dá para desfazer na aba Histórico.' : 'Nada mudou.');
       setTimeout(refreshPhoto, 1500);
@@ -497,5 +584,5 @@
   $('dvrLogGo').onclick = loadLog;
   $('dvrLogKind').onchange = loadLog;
 
-  window.__dvrpanel = { open, tab, get model() { return model; }, set model(m) { model = m; } };
+  window.__dvrpanel = { open, tab, get model() { return model; }, set model(m) { model = m; }, get previewOn() { return previewOn; } };
 })();

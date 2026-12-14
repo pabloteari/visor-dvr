@@ -196,11 +196,52 @@ function channelPairs(ch, m) {
   return pairs;
 }
 
+// ---------- prévia da imagem ----------
+// Enquanto o usuário mexe nos controles, a cor vai para o DVR só para ver o efeito na foto.
+// Os valores originais ficam em dvr-previa.json até Salvar (vira alteração normal, com desfazer)
+// ou Descartar (volta o original). Se o app fechar no meio, restorePending() volta ao abrir.
+const previewFile = () => path.join(dir(), 'dvr-previa.json');
+function readPending() { try { return JSON.parse(fs.readFileSync(previewFile(), 'utf8')); } catch { return {}; } }
+function writePending(p) {
+  fs.mkdirSync(dir(), { recursive: true });
+  if (Object.keys(p).length) fs.writeFileSync(previewFile(), JSON.stringify(p), { mode: 0o600 });
+  else fs.rmSync(previewFile(), { force: true });
+}
+
+async function previewColor(client, ch, color) {
+  const pairs = channelPairs(ch, { color });
+  const pending = readPending();
+  if (!pending[ch]) {
+    const cur = await getConfig(client, 'VideoColor');
+    pending[ch] = pairs.map(([k]) => [k, cur[k] ?? '']);
+    writePending(pending);
+  }
+  await setConfig(client, pairs);
+}
+
+async function endPreview(client, ch) {
+  const pending = readPending();
+  if (!pending[ch]) return false;
+  await setConfig(client, pending[ch]);
+  delete pending[ch];
+  writePending(pending);
+  return true;
+}
+
+async function restorePending(client) {
+  const pending = readPending();
+  for (const ch of Object.keys(pending)) await endPreview(client, Number(ch));
+}
+
 async function writeChannel(client, ch, model, name) {
   const cur = await readChannel(client, ch);
+  // Com prévia em andamento, o "antes" do histórico é o valor original, não o da prévia.
+  const pending = readPending();
+  if (pending[ch]) for (const [k, v] of pending[ch]) cur._raw[k] = v;
   const pairs = channelPairs(ch, model);
   const groups = [...new Set(pairs.map(([k]) => k.split('[')[0]))];
   const entry = await apply(client, { label: `Ajustes da câmera ${name || ch}`, groups, pairs, current: cur._raw });
+  if (pending[ch]) { delete pending[ch]; writePending(pending); }
   return { entry, model: await readChannel(client, ch) };
 }
 
@@ -344,6 +385,6 @@ async function undo(client, id) {
 }
 
 module.exports = {
-  COLS, ROWS, readChannel, writeChannel, readGeneral, setNtp, setP2p, syncClock,
+  COLS, ROWS, readChannel, writeChannel, previewColor, endPreview, restorePending, readGeneral, setNtp, setP2p, syncClock,
   addViewer, deleteUser, reboot, readLog, journal, undo,
 };

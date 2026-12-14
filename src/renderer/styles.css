@@ -242,6 +242,7 @@ dialog.wide[open] { display: flex; flex-direction: column; }
 .cam-body.busy { opacity: .5; pointer-events: none; }
 .photo { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
 .photo img, .photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.photo img { transition: filter .12s; }
 .photo canvas { cursor: crosshair; }
 .hint { color: var(--muted); font-size: 12px; margin: 6px 0; }
 dialog label.slider { flex-direction: row; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--text); }

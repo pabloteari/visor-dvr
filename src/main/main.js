@@ -292,6 +292,15 @@ function registerIpc() {
       return { changed: Boolean(r.entry), model: strip(r.model) };
     });
   });
+  ipcMain.handle('dvrset:preview', (_e, { channel, color }) => {
+    checkChannel(channel);
+    if (!color || typeof color !== 'object') throw new Error('ajuste inválido');
+    return asAdmin((c) => dvrset.previewColor(c, channel, color));
+  });
+  ipcMain.handle('dvrset:previewEnd', (_e, { channel }) => {
+    checkChannel(channel);
+    return asAdmin((c) => dvrset.endPreview(c, channel));
+  });
   ipcMain.handle('dvrset:general', async () => {
     const g = strip(await dvrset.readGeneral(adminClient()).catch(async (e) => {
       // Usuário de visualização pode não ter acesso à lista de usuários: mostra o resto mesmo assim.
@@ -482,6 +491,10 @@ app.whenReady().then(async () => {
   createTray();
   startWatchdog();
   startEvents();
+  // Prévia de imagem que ficou pela metade (app fechado no meio): volta os valores originais.
+  setTimeout(() => {
+    try { dvrset.restorePending(adminClient()).catch((e) => console.error('[prévia]', e.message)); } catch { /* sem DVR configurado */ }
+  }, 3000).unref();
   // Aberto junto com o computador: fica só no ícone da barra até alguém pedir a janela.
   if (!(autostart.startedHidden() && tray)) createWindow();
   app.on('activate', showWindow);
