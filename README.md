@@ -3,6 +3,8 @@
 Visualizador simples para o DVR Intelbras (MHDX 1208-C e outros com firmware Dahua).
 Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
 
+**App de celular** (Android e iPhone, Flutter): pasta [`mobile/`](mobile/README.md). Fala direto com o DVR, sem o computador ligado.
+
 ## O que faz
 
 - **Grade ao vivo** no stream principal. Para PCs fracos há "Ao vivo: leve" (substream 352×240).
