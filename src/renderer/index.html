@@ -30,6 +30,7 @@
       <input class="dt" id="jumpTo" placeholder="dd/mm/aaaa hh:mm:ss" title="Ir para data e hora. Também aceita só hh:mm:ss (usa o dia exibido)">
       <button id="jumpBtn">Ir</button>
     </div>
+    <button id="monitorBtn" class="icon" title="Modo monitor: tela cheia, só as câmeras ao vivo; amplia sozinho a câmera com movimento (Esc sai)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16.5V20"/></svg></button>
     <button id="camsBtn" class="icon" title="Escolher câmeras da grade"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
     <button id="dvrBtn" class="icon" title="Ajustes do DVR: câmeras, avisos, relógio, usuários e histórico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 4.5 6.5v5c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9v-5z"/><path d="m9 12 2 2 4-4"/></svg></button>
     <button id="settingsBtn" class="icon" title="Configurações"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
@@ -87,6 +88,7 @@
       <span class="hint">Clique para ir ao horário · arraste para selecionar um recorte · roda do mouse para zoom · <span class="mot-key"></span> movimento</span>
       <span class="spacer"></span>
       <span class="hd" id="hdInfo"></span>
+      <button id="summaryBtn" title="Resumo do dia: todos os movimentos em miniaturas, por câmera e por hora (R)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="6" rx="1.5"/><path d="M14 16h6M14 19h4"/></svg>Resumo do dia</button>
       <button id="motionBtn" title="Lista dos movimentos do dia, com miniaturas (M)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>Movimentos</button>
       <div class="group">
         <button id="zoomOut" title="Afastar">−</button>
@@ -119,6 +121,7 @@
     </div>
     <div class="field">
       <button id="cutDir" class="link" title="Alterar pasta"></button>
+      <button id="tlBtn" title="Timelapse: um vídeo curto feito de fotos tiradas ao longo do dia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>Timelapse</button>
       <button id="cutGo" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8.2 8.4 20 17M8.2 15.6 20 7"/></svg>Salvar recorte</button>
     </div>
     <ul class="jobs" id="jobs"></ul>
@@ -363,12 +366,85 @@
     </section>
   </dialog>
 
+  <dialog id="summaryDlg" class="wide summary">
+    <div class="panel-head">
+      <h2>Resumo do dia</h2>
+      <div class="group day-nav">
+        <button id="sumPrev" title="Dia anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+        <span id="sumDay" class="sum-day"></span>
+        <button id="sumNext" title="Próximo dia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></svg></button>
+      </div>
+      <select id="sumCam" title="Câmera"></select>
+      <span class="spacer"></span>
+      <button id="sumTl" title="Gerar um timelapse deste dia">Timelapse do dia</button>
+      <button id="sumClose" class="icon" title="Fechar (Esc)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+    </div>
+    <div id="sumStats" class="sum-stats"></div>
+    <div id="sumHours" class="sum-hours" title="Movimentos por hora. Clique numa hora para ir até ela."></div>
+    <div id="sumBody" class="sum-body"></div>
+  </dialog>
+
+  <dialog id="tlDlg">
+    <form method="dialog">
+      <h2>Timelapse</h2>
+      <p class="msg">Um vídeo curto feito de fotos tiradas ao longo do tempo gravado. A data e a hora já aparecem na imagem.</p>
+      <label>Câmera<select id="tlCam"></select></label>
+      <div class="tl-range">
+        <label>De<input class="dt" id="tlFrom" placeholder="dd/mm/aaaa hh:mm"></label>
+        <label>Até<input class="dt" id="tlTo" placeholder="dd/mm/aaaa hh:mm"></label>
+      </div>
+      <div class="inline">
+        <button type="button" id="tlDay">Dia exibido inteiro</button>
+        <button type="button" id="tlUseCut">Usar o intervalo do recorte</button>
+      </div>
+      <label>O que entra
+        <select id="tlWhat">
+          <option value="all">Tudo o que foi gravado</option>
+          <option value="motion">Só os trechos com movimento</option>
+        </select>
+      </label>
+      <label>Duração do vídeo
+        <select id="tlLen">
+          <option value="15">15 segundos</option>
+          <option value="30">30 segundos</option>
+          <option value="60">1 minuto</option>
+          <option value="120">2 minutos</option>
+        </select>
+      </label>
+      <p class="msg" id="tlEstimate"></p>
+      <div class="actions">
+        <button type="button" id="tlCancel">Cancelar</button>
+        <button type="button" id="tlGo" class="primary">Gerar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="monitorBar" class="monitor-bar">
+    <span class="clock" id="monClock"></span>
+    <span class="spacer"></span>
+    <label title="Mostra uma câmera grande de cada vez, trocando sozinho">Alternar a cada
+      <select id="monRotate">
+        <option value="0">não alternar</option>
+        <option value="10">10 s</option>
+        <option value="20">20 s</option>
+        <option value="30">30 s</option>
+        <option value="60">1 min</option>
+      </select>
+    </label>
+    <label class="check" title="Quando o DVR detecta movimento, a câmera fica grande enquanto durar"><input type="checkbox" id="monMotion"> Ampliar a câmera com movimento</label>
+    <span class="hint">Duplo clique fixa uma câmera</span>
+    <button id="monExit" class="primary" title="Sair do modo monitor (Esc)">Sair</button>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script src="../../node_modules/mpegts.js/dist/mpegts.js"></script>
   <script src="timeline.js"></script>
   <script src="app.js"></script>
   <script src="motion.js"></script>
+  <script src="summary.js"></script>
+  <script src="tlapse.js"></script>
+  <script src="monitor.js"></script>
   <script src="dvrpanel.js"></script>
   <script src="dvrpanel2.js"></script>
 </body>

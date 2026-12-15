@@ -1,10 +1,10 @@
 'use strict';
 // Lista dos movimentos do dia exibido, com miniatura. Um clique amplia a câmera e toca o trecho.
-/* global S, $, api, pref, chName, dayOf, fmtBr, fmtBrDay, dur, seek, layoutGrid, syncCutCams */
+/* global S, $, api, pref, chName, dayOf, fmtBr, fmtBrDay, dur, seek, layoutGrid, syncCutCams, motionThumbs */
 
 (() => {
   const MERGE = 60; // o DVR marca muitos trechos curtos: separados por até 1 min contam como um movimento só
-  const cache = new Map(); // "canal:instante" -> miniatura
+  const cache = motionThumbs; // "canal:instante" -> miniatura (a mesma do resumo do dia)
   const queue = [];
   let running = 0;
   let signature = '';
@@ -151,7 +151,7 @@
     render();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open || $('dvrPanel').open) return;
+    if (e.target.matches('input, select, textarea') || document.querySelector('dialog[open]') || document.body.classList.contains('monitor')) return;
     if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey) show($('motionPanel').hidden);
   });
 

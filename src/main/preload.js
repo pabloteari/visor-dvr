@@ -68,6 +68,17 @@ contextBridge.exposeInMainWorld('dvr', {
     set: (s) => ipcRenderer.invoke('alerts:set', s),
     test: (q) => ipcRenderer.invoke('alerts:test', q),
   },
+  timelapse: {
+    run: (q) => ipcRenderer.invoke('timelapse:run', q),
+    cancel: () => ipcRenderer.invoke('timelapse:cancel'),
+    onProgress: (fn) => {
+      const h = (_e, p) => fn(p);
+      ipcRenderer.on('timelapse:progress', h);
+      return () => ipcRenderer.removeListener('timelapse:progress', h);
+    },
+  },
+  setMonitor: (q) => ipcRenderer.invoke('monitor:set', q),
+  onMonitor: (fn) => ipcRenderer.on('app:monitor', () => fn()),
   openMini: (q) => ipcRenderer.invoke('mini:open', q),
   showMain: () => ipcRenderer.invoke('app:showMain'),
   onMiniChannel: (fn) => ipcRenderer.on('mini:channel', (_e, ch) => fn(ch)),

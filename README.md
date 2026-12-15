@@ -25,6 +25,17 @@ Funciona em Windows, macOS e Linux, sem plugin e sem Internet Explorer.
 - **Movimentos**: o botão "Movimentos" (ou `M`) lista os movimentos do dia exibido, por hora e com miniatura
   (trechos separados por menos de 1 min aparecem juntos). Um clique amplia a
   câmera e toca o trecho, começando 3 s antes (`Esc` volta para a grade).
+- **Resumo do dia** (botão ao lado de "Movimentos", ou `R`): todos os movimentos do dia em miniaturas, agrupados por
+  hora, com a contagem por câmera e um gráfico de movimentos por hora. Clique numa câmera para ver só ela, numa hora
+  do gráfico para ir até ela, e numa miniatura para tocar o movimento. Com o resumo aberto, a grade fica pausada.
+- **Timelapse** (botão ao lado de "Salvar recorte", ou "Timelapse do dia" no resumo): um vídeo curto (15 s a 2 min)
+  feito de fotos tiradas ao longo do intervalo (até 7 dias), de tudo o que foi gravado ou só dos movimentos. Cada foto
+  vem de um trecho de 2 s da gravação, então não precisa baixar o dia inteiro: 1 min de vídeo (1.800 fotos) leva uns
+  9 min. Sai em MP4 H.264 1280×720 (em pé, se a câmera estiver girada) na pasta dos recortes.
+- **Modo monitor** (botão da tela, na barra do topo, ou no menu do ícone): tela cheia só com as câmeras ao vivo e a
+  tela sem apagar, para deixar numa TV ou no projetor. A câmera com movimento fica grande enquanto o movimento durar;
+  opcionalmente alterna uma câmera grande a cada 10 s a 1 min. Duplo clique (ou as setas) fixa uma câmera grande.
+  Mexer o mouse mostra as opções; `Esc` sai.
 - **Mini janela** (⧉ na câmera, ou no menu do ícone): uma câmera ao vivo, sempre por cima dos outros programas.
 - **Abrir ao iniciar o computador** (menu do ícone, no app instalado): abre escondido, só no ícone da barra.
 - Ao **acordar** o computador, as câmeras reconectam na hora.

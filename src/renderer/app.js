@@ -98,6 +98,9 @@ function position() {
 }
 
 const visibleChannels = () => (S.single ? [S.single] : S.shown);
+const isMonitor = () => document.body.classList.contains('monitor');
+// Miniaturas dos movimentos ("canal:instante"), usadas pela lista e pelo resumo do dia.
+const motionThumbs = new Map();
 
 // ---------- câmeras exibidas e ordem ----------
 const recSeconds = (ch) => (S.recs[ch] || []).reduce((t, r) => t + (r.end - r.start), 0);
@@ -188,7 +191,8 @@ function buildGrid() {
 
 function bindTile(ch, t) {
   const el = t.el;
-  el.addEventListener('dblclick', (e) => { if (!e.target.closest('.tools')) toggleSingle(ch); });
+  // No modo monitor o duplo clique fixa a câmera em destaque (monitor.js), sem reconectar.
+  el.addEventListener('dblclick', (e) => { if (!e.target.closest('.tools') && !isMonitor()) toggleSingle(ch); });
   el.querySelector('.zoomLabel').onclick = (e) => { e.stopPropagation(); setZoom(t, 1, 0, 0); };
   el.querySelector('.snap').onclick = (e) => { e.stopPropagation(); takeSnapshot(ch); };
   el.querySelector('.mini').onclick = (e) => { e.stopPropagation(); api.openMini({ channel: ch }); };
@@ -683,6 +687,7 @@ function addJob(label) {
   const bar = li.querySelector('progress');
   const s = li.querySelector('.s');
   return {
+    el: li,
     set(text, frac) { s.textContent = text; if (frac == null) bar.removeAttribute('value'); else bar.value = frac; },
     done(file) {
       bar.value = 1;
@@ -962,7 +967,7 @@ $('cutFormat').value = pref.get('cutFormat', 'original') === 'compativel' ? 'com
 $('cutFormat').onchange = () => pref.set('cutFormat', $('cutFormat').value);
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, select, textarea') || $('settings').open || $('camsDlg').open || $('dvrPanel').open) return;
+  if (e.target.matches('input, select, textarea') || document.querySelector('dialog[open]') || isMonitor()) return;
   if (e.code === 'Space') { e.preventDefault(); togglePause(); }
   else if (e.key === 'ArrowLeft') step(e.shiftKey ? -60 : -10);
   else if (e.key === 'ArrowRight') step(e.shiftKey ? 60 : 10);
@@ -1033,6 +1038,7 @@ api.onOpenAt(({ channel, t }) => {
 window.__visor = {
   S, seek, goLive, togglePause, toggleSingle, setCut, runCut, position, fmt, parseBr,
   setSpeed, jumpEvent, takeSnapshot, setZoom, applyShown, requestThumb, thumbs, motionStarts, rotate,
+  loadDay, layoutGrid, isMonitor,
 };
 
 updateModeUi();

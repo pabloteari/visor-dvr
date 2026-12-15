@@ -1,9 +1,10 @@
 'use strict';
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, powerMonitor, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, powerMonitor, nativeTheme, powerSaveBlocker } = require('electron');
 const { DahuaClient } = require('./dahua');
 const { StreamServer, SPEEDS } = require('./streams');
-const { exportClips, snapshot, thumbnail, rotateJpeg } = require('./exporter');
+const { exportClips, snapshot, thumbnail, rotateJpeg, safeName } = require('./exporter');
+const timelapse = require('./timelapse');
 const config = require('./config');
 const autostart = require('./autostart');
 const { MiniWindow } = require('./mini');
@@ -30,6 +31,8 @@ let channelNames = {};
 // Senha de administrador digitada no painel quando o app usa um usuário só de visualização.
 // Fica só na memória enquanto o app estiver aberto (nunca é salva).
 let adminCreds = null;
+let timelapseJob = null;   // AbortController do timelapse em andamento
+let monitorBlocker = null; // impede a tela de apagar no modo monitor
 
 const getClient = () => {
   if (!client) {
@@ -290,6 +293,7 @@ function updateTrayMenu() {
     { label: 'Abrir Visor DVR', click: showWindow },
     { label: 'Ao vivo', click: () => { showWindow(); win?.webContents.send('app:live'); } },
     { label: 'Mini janela', click: () => mini.open() },
+    { label: 'Modo monitor', click: () => { showWindow(); win?.webContents.send('app:monitor'); } },
     { type: 'separator' },
     ...(autostart.supported() ? [{
       label: 'Abrir ao iniciar o computador',
@@ -625,6 +629,52 @@ function registerIpc() {
       onProgress: (p) => e.sender.send('export:progress', p),
       getRotation: rotationOf,
     });
+  });
+
+  // ---- timelapse (um por vez; o DVR atende poucos downloads juntos) ----
+  ipcMain.handle('timelapse:run', async (e, { channel, start, end, frames, fps, motionOnly }) => {
+    checkChannel(channel);
+    if (!isTime(start) || !isTime(end) || end <= start) throw new Error('Intervalo inválido');
+    if (end - start > 7 * 86400) throw new Error('O timelapse pode ter no máximo 7 dias');
+    if (!isInt(frames, 30, timelapse.MAX_FRAMES)) throw new Error('quantidade de quadros inválida');
+    if (![15, 24, 30].includes(fps)) throw new Error('quadros por segundo inválidos');
+    if (timelapseJob) throw new Error('Já tem um timelapse sendo gerado. Espere ou cancele.');
+    const ctl = new AbortController();
+    timelapseJob = ctl;
+    const send = (p) => { if (!e.sender.isDestroyed()) e.sender.send('timelapse:progress', p); };
+    try {
+      const c = getClient();
+      send({ stage: 'buscando' });
+      await waitPlaybackIdle();
+      let segs = await c.findRecordings(channel, Math.floor(start), Math.floor(end));
+      if (motionOnly === true) segs = segs.filter((s) => s.motion);
+      if (ctl.signal.aborted) throw new Error('cancelado');
+      if (!segs.length) throw new Error(motionOnly ? 'Nenhum movimento gravado nesse intervalo' : 'Não há gravação nesse intervalo');
+      const name = channelNames[channel] || `Canal ${channel}`;
+      const out = timelapse.outPath(cfg.outDir || app.getPath('videos'), safeName(name), Math.floor(start), Math.floor(end), motionOnly === true);
+      return await timelapse.buildTimelapse({
+        client: c, channel, segments: segs, start: Math.floor(start), end: Math.floor(end), frames, fps, out,
+        rot: rotationOf(channel), signal: ctl.signal, waitIdle: () => waitPlaybackIdle(),
+        onProgress: (p) => send({ stage: 'quadros', ...p }),
+      });
+    } finally {
+      timelapseJob = null;
+    }
+  });
+  ipcMain.handle('timelapse:cancel', () => { timelapseJob?.abort(); return true; });
+
+  // ---- modo monitor: tela cheia e tela sempre acesa ----
+  ipcMain.handle('monitor:set', (e, { on }) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (on === true) {
+      if (monitorBlocker == null || !powerSaveBlocker.isStarted(monitorBlocker)) monitorBlocker = powerSaveBlocker.start('prevent-display-sleep');
+      w?.setFullScreen(true);
+    } else {
+      if (monitorBlocker != null && powerSaveBlocker.isStarted(monitorBlocker)) powerSaveBlocker.stop(monitorBlocker);
+      monitorBlocker = null;
+      w?.setFullScreen(false);
+    }
+    return true;
   });
 
   ipcMain.handle('shell:show', (_e, file) => {

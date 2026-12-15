@@ -219,4 +219,4 @@ async function rotateJpeg(jpg, rot) {
   { input, capture: true });
 }
 
-module.exports = { exportClips, snapshot, thumbnail, rotateJpeg };
+module.exports = { exportClips, snapshot, thumbnail, rotateJpeg, safeName };
