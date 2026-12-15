@@ -30,6 +30,14 @@ class PlaySession {
   final bool keyOnly; // só quadros-chave (acelerado)
   bool opened = false;
   bool ended = false;
+  bool cancelled = false;
+  void Function()? _stop;
+
+  /// Encerra a sessão (e o download do DVR) já, mesmo que o player não tenha fechado a conexão.
+  void cancel() {
+    cancelled = true;
+    _stop?.call();
+  }
   final _map = <(double, double)>[]; // (tempo do vídeo, horário do DVR), nos quadros-chave
 
   /// Horário do DVR para a posição do player (segundos desde o começo do vídeo).
@@ -62,6 +70,9 @@ class MediaServer {
   int _fast = 0;
   int _n = 0;
   int bytesIn = 0; // total baixado do DVR (para medir a vazão)
+  int open = 0; // conexões do player abertas agora
+  int dvrPending = 0; // downloads pedidos ao DVR que ainda não responderam
+  String lastError = '';
 
   bool get fastActive => _fast > 0;
 
@@ -90,7 +101,7 @@ class MediaServer {
   Future<void> _handle(HttpRequest req) async {
     final m = RegExp(r'^/([0-9a-f]{32})/([0-9a-z]+)\.ts$').firstMatch(req.uri.path);
     final s = m != null && m.group(1) == _token ? _sessions[m.group(2)] : null;
-    if (s == null || s.opened) {
+    if (s == null || s.opened || s.cancelled) {
       req.response.statusCode = 404;
       await req.response.close();
       return;
@@ -99,21 +110,30 @@ class MediaServer {
     // uma conexão por câmera: a anterior é encerrada já
     _active[s.channel]?.call();
     var stopped = false;
-    HttpClientResponse? cur;
+    StreamSubscription<List<int>>? curSub;
+    StreamController<List<int>>? curCtl;
     Future<_Piece>? next;
     void stop() {
+      if (stopped) return;
       stopped = true;
-      abortResponse(cur);
+      // cancelar a leitura fecha a conexão com o DVR (o download para na hora)
+      curSub?.cancel();
+      curCtl?.close();
       next?.then((p) => abortResponse(p.res), onError: (_) {});
     }
 
     _active[s.channel] = stop;
+    s._stop = stop;
+    open++;
     final fast = s.speed >= 2;
     if (fast) _fast++;
     final res = req.response
       ..bufferOutput = false
       ..headers.contentType = ContentType('video', 'mp2t')
       ..headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+    // O player fechou a conexão (trocou de horário, parou): encerra o download do DVR na hora.
+    // Sem isso, cada toque na linha do tempo deixava um download aberto e o DVR passava a recusar.
+    res.done.then((_) => stop(), onError: (_) => stop());
     final keyOnly = s.keyOnly;
     final end = s.start + _limit;
     TsMuxer? ts;
@@ -126,9 +146,18 @@ class MediaServer {
     Future<_Piece> piece(int from) {
       final int len = _pieces[min(k++, _pieces.length - 1)] * max(1, min(s.speed, 4));
       final int to = min(from + len, end);
+      dvrPending++;
       return client().openClip(s.channel, from, to).then(
-            (r) => _Piece(from, to, r, int.tryParse(r.headers.value(HttpHeaders.contentLengthHeader) ?? '') ?? 0),
-            onError: (Object e) => _Piece(from, to, null, 0, error: e),
+            (r) {
+              dvrPending--;
+              if (stopped) abortResponse(r);
+              return _Piece(from, to, r, int.tryParse(r.headers.value(HttpHeaders.contentLengthHeader) ?? '') ?? 0);
+            },
+            onError: (Object e) {
+              dvrPending--;
+              lastError = '$e';
+              return _Piece(from, to, null, 0, error: e);
+            },
           );
     }
 
@@ -143,11 +172,18 @@ class MediaServer {
           continue;
         }
         misses = 0;
-        cur = pc.res;
         next = null;
         final clock = DhavClock();
         var got = 0;
-        await for (final pk in dhavPackets(pc.res!.map((c) {
+        final ctl = StreamController<List<int>>();
+        final sub = pc.res!.listen(ctl.add, onError: ctl.addError, onDone: ctl.close);
+        ctl
+          ..onPause = sub.pause
+          ..onResume = sub.resume
+          ..onCancel = sub.cancel;
+        curSub = sub;
+        curCtl = ctl;
+        await for (final pk in dhavPackets(ctl.stream.map((c) {
           got += c.length;
           bytesIn += c.length;
           // perto do fim do pedaço: já pede o próximo
@@ -179,7 +215,8 @@ class MediaServer {
           lastFrame = pk.frame;
           if (pk.isKey) s._map.add((outT, t));
           res.add(ts.frame(pk.payload, outT, pk.isKey));
-          if (pk.isKey) await res.flush();
+          // player parado de ler (fechou sem avisar): não fica esperando para sempre
+          if (pk.isKey) await res.flush().timeout(const Duration(seconds: 20));
         }
         if (stopped || pc.to >= end) break;
         p = next ?? piece(pc.to);
@@ -188,6 +225,7 @@ class MediaServer {
       // player fechou a conexão ou o DVR caiu: encerra
     } finally {
       s.ended = true;
+      open--;
       if (fast) _fast--;
       if (_active[s.channel] == stop) _active.remove(s.channel);
       stop();

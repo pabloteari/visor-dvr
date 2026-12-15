@@ -40,7 +40,7 @@ Future<void> runSelfTest(HomePageState h) async {
 
   bool playing(List<int> chs) => chs.every((c) {
         final t = h.tiles[c];
-        return t != null && (!t.active ? (t.message ?? '').contains('Sem gravação') : !t.loading);
+        return t != null && (!t.active ? (t.message ?? '').contains('Sem gravação') : !t.loading && t.player.state.width != null);
       });
   Future<double> rate(int secs) async {
     final a = h.pos();
@@ -52,6 +52,10 @@ Future<void> runSelfTest(HomePageState h) async {
     return (h.pos() - a) / s;
   }
 
+  if (const String.fromEnvironment('SELFTEST_MODE') == 'estresse') {
+    await stressTest(h);
+    return;
+  }
   try {
     final app = h.app;
     final sw = Stopwatch()..start();
@@ -69,7 +73,8 @@ Future<void> runSelfTest(HomePageState h) async {
     await screen('2-camera');
 
     // gravação
-    final t = app.day + 10 * 3600;
+    // 10h de hoje, ou duas horas atrás se ainda não deu 11h (pode cair em ontem)
+    final t = min(app.day + 10 * 3600, (app.dvrNow() ~/ 60) * 60 - 2 * 3600);
     await h.seek(t.toDouble());
     final pbOk = await until(() => playing([ch]) && h.tiles[ch]!.dvrTime() != null);
     await wait(1500);
@@ -143,4 +148,37 @@ Future<void> runSelfTest(HomePageState h) async {
     debugPrint('[teste] FALHOU erro $e ${st.toString().split('\n').take(4).join(' | ')}');
   }
   debugPrint('[teste] FIM ${max(0, fails)}');
+}
+
+/// Toques seguidos na linha do tempo (o que fechou o app no Redmi): 20 saltos, 0,6 a 1,5 s entre eles,
+/// na grade e com uma câmera ampliada, em 1× e 4×.
+Future<void> stressTest(HomePageState h) async {
+  final app = h.app;
+  final rnd = Random(7);
+  Future<void> wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+  for (var i = 0; i < 120 && app.recsLoading; i++) {
+    await wait(250);
+  }
+  // horários já gravados (entre 0h30 e 2 min atrás); um em cada cinco vai para o ao vivo
+  final t0 = app.day + 1800;
+  final span = max(600, app.dvrNow().floor() - 120 - t0);
+  final sw = Stopwatch()..start();
+  for (final (label, single, speed) in [('grade 1x', false, 1), ('grade 4x', false, 4), ('ampliada 1x', true, 1), ('ampliada 16x', true, 16)]) {
+    if (single && h.single == null) h.toggleSingle(app.shown.first);
+    if (!single && h.single != null) h.toggleSingle(h.single!);
+    h.setSpeed(speed);
+    for (var i = 0; i < 20; i++) {
+      await h.seek(i % 5 == 4 ? app.dvrNow() : (t0 + rnd.nextInt(span)).toDouble());
+      await wait(600 + rnd.nextInt(900));
+    }
+    await wait(8000);
+    final ok = h.visible.where((c) {
+      final t = h.tiles[c]!;
+      return t.active ? (!t.loading && t.player.state.width != null) : (t.message ?? '').contains('Sem gravação');
+    }).length;
+    debugPrint('[teste] estresse $label: 20 saltos, depois ${ok}/${h.visible.length} câmeras com imagem (${(sw.elapsedMilliseconds / 1000).round()} s)');
+    debugPrint('[teste]   conexões ${app.media.open}, esperando DVR ${app.media.dvrPending}, erro "${app.media.lastError}"; '
+        '${h.visible.map((c) { final t = h.tiles[c]!; return '$c:${t.active ? 'a' : '-'}${t.loading ? 'L' : ''}${t.failed ? 'F' : ''} ${t.message ?? ''} pos=${t.player.state.position.inSeconds} w=${t.player.state.width} erro="${t.lastError}"'; }).join(' | ')}');
+  }
+  debugPrint('[teste] FIM estresse sem fechar');
 }

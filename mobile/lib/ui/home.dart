@@ -188,15 +188,11 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final at = start ?? pbStart;
         // Em 4× na grade, só quadros-chave: o celular decodifica bem menos (várias câmeras juntas).
         final (s, url) = app.media.create(ch, at, pbSpeed, keyOnly: pbSpeed >= 4 && single == null);
-        final f = t.openPlayback(url, s, pbSpeed, 'Carregando ${fmtHms(at)}…');
-        final g = t.gen;
+        // Sem miniatura aqui: ela usa o decodificador de vídeo do aparelho, o mesmo das câmeras, e com
+        // vários saltos seguidos o Android travava (e o app fechava). Fica o último quadro, escurecido.
         final cached = thumbs.cached(ch, at);
-        if (cached != null) {
-          t.setPlaceholder(cached, g);
-        } else {
-          thumbs.get(ch, at).then((j) => t.setPlaceholder(j, g));
-        }
-        await f;
+        if (cached != null) t.placeholder = cached;
+        await t.openPlayback(url, s, pbSpeed, 'Carregando ${fmtHms(at)}…');
       }
     } catch (e) {
       t.stop(msg: '$e');
@@ -267,8 +263,26 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return best;
   }
 
+  // Toques seguidos na linha do tempo: vale o último, no máximo um salto a cada 0,7 s.
+  DateTime _lastSeek = DateTime(2000);
+  Timer? _seekTimer;
+  double? _seekWanted;
+
   Future<void> seek(double t) async {
     if (!_ready) return;
+    final since = DateTime.now().difference(_lastSeek).inMilliseconds;
+    if (since < 700) {
+      _seekWanted = t;
+      _seekTimer ??= Timer(Duration(milliseconds: 700 - since), () {
+        _seekTimer = null;
+        final w = _seekWanted;
+        _seekWanted = null;
+        if (w != null) seek(w);
+      });
+      position.value = t;
+      return;
+    }
+    _lastSeek = DateTime.now();
     if (t >= app.dvrNow() - 5) { goLive(); return; }
     if (dayOf(t) != app.day) await app.loadDay(dayOf(t));
     if (!_coveredAny(t) && !app.recsLoading) {
@@ -412,8 +426,17 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _openMotions() async {
+    // a lista cobre a grade: pausa (as miniaturas usam o mesmo decodificador das câmeras)
+    final was = paused ? null : mode;
+    if (!paused) togglePause();
     final e = await showMotions(context, app, thumbs);
-    if (e != null) playMotion(e);
+    if (e != null) {
+      playMotion(e);
+    } else if (was == 'live') {
+      goLive();
+    } else if (was == 'playback' && paused) {
+      togglePause();
+    }
   }
 
   void _openCut() {

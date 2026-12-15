@@ -30,6 +30,7 @@ class TileCtl extends ChangeNotifier {
       }
     }));
     _subs.add(player.stream.error.listen((e) {
+      lastError = e;
       if (gen == _errGen) return;
       if (RegExp(r'Failed to open|Connection refused|recognize file format|Could not open codec|End of file').hasMatch(e)) {
         _errGen = gen;
@@ -65,6 +66,7 @@ class TileCtl extends ChangeNotifier {
   bool motionNow = false;
   bool problemNow = false;
   String? badge;
+  String lastError = '';
 
   NativePlayer get _np => player.platform as NativePlayer;
 
@@ -72,6 +74,15 @@ class TileCtl extends ChangeNotifier {
     for (final e in p.entries) {
       await _np.setProperty(e.key, e.value);
     }
+  }
+
+  // Antes de abrir outro vídeo, fecha o atual (o decodificador do aparelho não gosta de ser
+  // desmontado no meio de um fluxo que acabou de ser cortado).
+  Future<void> _closeCurrent() async {
+    final s = session;
+    session = null;
+    if (active) await player.stop();
+    s?.cancel();
   }
 
   void _begin(String msg) {
@@ -88,14 +99,15 @@ class TileCtl extends ChangeNotifier {
 
   /// hq: versão principal (o decodificador do aparelho leva ~2 quadros-chave para sair do cinza).
   Future<void> openLive(String url, {bool hq = false}) async {
+    await _closeCurrent();
     _begin('Conectando…');
     _readyAfter = Duration(milliseconds: hq ? 4100 : 2100);
-    session = null;
     final g = gen;
     await _props({
       'rtsp-transport': 'tcp',
       'cache': 'no',
-      'demuxer-lavf-format': '',
+      // Sempre explícito: deixar vazio não desfaz o "mpegts" da gravação (o ao vivo falhava depois).
+      'demuxer-lavf-format': 'rtsp',
       'demuxer-lavf-analyzeduration': '1',
       'demuxer-lavf-o': 'fflags=+nobuffer',
       'speed': '1',
@@ -105,6 +117,7 @@ class TileCtl extends ChangeNotifier {
   }
 
   Future<void> openPlayback(String url, PlaySession s, int rate, String msg) async {
+    await _closeCurrent();
     _begin(msg);
     _readyAfter = Duration.zero;
     session = s;
@@ -113,7 +126,7 @@ class TileCtl extends ChangeNotifier {
       'cache': 'yes',
       'demuxer-lavf-format': 'mpegts',
       'demuxer-lavf-analyzeduration': '0.5',
-      'demuxer-lavf-o': '',
+      'demuxer-lavf-o': 'fflags=+genpts',
       'demuxer-readahead-secs': '30',
       'demuxer-max-bytes': '24MiB',
     });
@@ -127,11 +140,13 @@ class TileCtl extends ChangeNotifier {
     gen++;
     loading = false;
     active = false;
+    final s = session;
     session = null;
     message = msg;
     if (!keepPlaceholder) placeholder = null;
     notifyListeners();
     await player.stop();
+    s?.cancel();
   }
 
   void setPlaceholder(Uint8List? jpg, int forGen) {
