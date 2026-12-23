@@ -10,7 +10,7 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
-const { FFMPEG } = require('./ffmpeg');
+const { FFMPEG, rtspInput, redact } = require('./ffmpeg');
 const { fromSec } = require('./dahua');
 const { rotFilter } = require('./streams');
 
@@ -30,14 +30,18 @@ function uniquePath(dir, base, ext) {
   return out;
 }
 
-// Roda o ffmpeg. Com `input` (stream), alimenta a entrada padrão. Devolve a saída padrão se `capture`.
-function runFfmpeg(args, { input, capture = false } = {}) {
+// Roda o ffmpeg. Com `input` (stream) ou `text`, alimenta a entrada padrão. Devolve a saída padrão se `capture`.
+function runFfmpeg(args, { input, text, capture = false } = {}) {
   return new Promise((resolve, reject) => {
-    const p = spawn(FFMPEG, args, { stdio: [input ? 'pipe' : 'ignore', capture ? 'pipe' : 'ignore', 'pipe'] });
+    const p = spawn(FFMPEG, args, { stdio: [input || text ? 'pipe' : 'ignore', capture ? 'pipe' : 'ignore', 'pipe'] });
     let err = '';
     const chunks = [];
     p.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
     if (capture) p.stdout.on('data', (d) => chunks.push(d));
+    if (text) {
+      p.stdin.on('error', () => {});
+      p.stdin.end(text);
+    }
     if (input) {
       p.stdin.on('error', () => {});
       input.pipe(p.stdin);
@@ -47,7 +51,7 @@ function runFfmpeg(args, { input, capture = false } = {}) {
     p.on('exit', (code) => {
       input?.destroy();
       if (code === 0) resolve(Buffer.concat(chunks));
-      else reject(new Error('ffmpeg falhou: ' + (err.trim().split('\n').pop() || `código ${code}`)));
+      else reject(new Error('ffmpeg falhou: ' + (redact(err).trim().split('\n').pop() || `código ${code}`)));
     });
   });
 }
@@ -184,9 +188,9 @@ async function exportClips({ client, items, start, end, format, separate, grid, 
 async function grabFrame(client, channel, t, scale, rot = 0) {
   const vf = rotated(`scale=${scale},setsar=1`, rot);
   if (t == null) {
-    return runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', '-rtsp_transport', 'tcp',
-      '-i', client.liveUrl(channel, 0), '-frames:v', '1', '-vf', vf, '-q:v', '2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
-    { capture: true });
+    const src = rtspInput(client.liveUrl(channel, 0));
+    return runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', ...src.args, '-frames:v', '1', '-vf', vf, '-q:v', '2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+    { text: src.stdin, capture: true });
   }
   const res = await client.openClip(channel, t, t + 3);
   return runFfmpeg(['-hide_banner', '-loglevel', 'error', '-nostdin', '-copyts', '-f', 'dhav', '-i', 'pipe:0',

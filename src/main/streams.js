@@ -6,7 +6,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { FFMPEG } = require('./ffmpeg');
+const { FFMPEG, rtspInput, redact } = require('./ffmpeg');
 
 // O DVR grava em 960x1080 (formato "1080N"), que é exibido esticado em 16:9.
 const SIZES = { grid: '960:540', single: '1280:720' };
@@ -140,11 +140,10 @@ class StreamServer {
     return `http://127.0.0.1:${port}/${this.token}/${id}.ts`;
   }
 
-  // Devolve { args, http: true } quando a entrada vem do download HTTP do DVR (reprodução acelerada).
+  // Devolve { args, stdin } no ao vivo (endereço com senha pela entrada padrão) e { args, http } quando a entrada vem do download HTTP do DVR (reprodução acelerada).
   plan(s) {
     const client = this.getClient();
     const common = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
-    const rtsp = [...common, '-rtsp_transport', 'tcp', '-fflags', '+genpts+discardcorrupt'];
     const out = ['-an', '-f', 'mpegts', '-muxdelay', '0', 'pipe:1'];
     const x264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency',
       '-g', '30', '-bf', '0', '-pix_fmt', 'yuv420p'];
@@ -153,11 +152,13 @@ class StreamServer {
 
     if (s.mode === 'live' && s.quality === 'grid' && s.lite) {
       // Modo leve: substream H.264 (352x240), só reempacotado (quase sem CPU). Girada, precisa recodificar.
-      if (!rotFilter(rot)) return { args: [...rtsp, '-fflags', '+nobuffer', '-i', client.liveUrl(s.channel, 1), '-c:v', 'copy', ...out] };
-      return { args: [...rtsp, '-fflags', '+nobuffer', '-i', client.liveUrl(s.channel, 1), '-vf', withRot('scale=480:270,setsar=1', rot), ...x264, ...out] };
+      const { args, stdin } = rtspInput(client.liveUrl(s.channel, 1), { nobuffer: true });
+      if (!rotFilter(rot)) return { stdin, args: [...common, ...args, '-c:v', 'copy', ...out] };
+      return { stdin, args: [...common, ...args, '-vf', withRot('scale=480:270,setsar=1', rot), ...x264, ...out] };
     }
     if (s.mode === 'live') {
-      return { args: [...rtsp, '-i', client.liveUrl(s.channel, 0), '-vf', withRot(`scale=${size},setsar=1`, rot), ...x264, ...out] };
+      const { args, stdin } = rtspInput(client.liveUrl(s.channel, 0));
+      return { stdin, args: [...common, ...args, '-vf', withRot(`scale=${size},setsar=1`, rot), ...x264, ...out] };
     }
     // Gravação (qualquer velocidade): baixamos o trecho por HTTP e o ffmpeg dita o ritmo com -readrate.
     // Abre em ~1 s (o RTSP de reprodução do DVR leva 4 a 8 s) e permite acelerar, já que o DVR
@@ -194,7 +195,9 @@ class StreamServer {
 
     let plan;
     try { plan = this.plan(s); } catch (e) { res.writeHead(500).end(e.message); return; }
-    const proc = spawn(FFMPEG, plan.args, { stdio: [plan.http ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    const proc = spawn(FFMPEG, plan.args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    proc.stdin.on('error', () => {}); // ffmpeg fechou antes de ler tudo
+    if (plan.stdin) proc.stdin.end(plan.stdin);
     this.procs.add(proc);
     let err = '';
     let feeder = null;
@@ -218,17 +221,16 @@ class StreamServer {
     req.on('close', stop);
     res.on('close', stop);
     proc.on('exit', (code, sig) => {
-      dbg('ffmpeg saiu', code, sig, err.trim().slice(-160));
+      dbg('ffmpeg saiu', code, sig, redact(err).trim().slice(-160));
       this.procs.delete(proc);
       feeder?.stop();
-      if (code && err && !res.destroyed) console.error(`[ffmpeg canal ${s.channel}]`, err.trim());
+      if (code && err && !res.destroyed) console.error(`[ffmpeg canal ${s.channel}]`, redact(err).trim());
       res.end();
     });
 
     const dbg = process.env.VISOR_DEBUG ? (...a) => console.log(`[dbg canal ${s.channel} ${Date.now() % 100000}]`, ...a) : () => {};
     proc.stdout.once('data', () => dbg('ffmpeg primeira saída'));
     if (plan.http) {
-      proc.stdin.on('error', () => {}); // ffmpeg fechou antes do fim do download
       dbg('gravação em pedaços', plan.http);
       feeder = this.feed(s.channel, plan.http, proc.stdin);
     }
