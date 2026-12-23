@@ -38,6 +38,7 @@ class AppState extends ChangeNotifier {
   String? realm;
   String? serial;
   bool liteGrid = true; // ao vivo na grade: versão leve (bem menos rede e bateria)
+  int gridCols = 0; // câmeras por linha na grade (0 = automático)
   Map<int, int> rotation = {};
   List<int>? order; // ordem salva das câmeras
   Set<int> hidden = {};
@@ -75,6 +76,7 @@ class AppState extends ChangeNotifier {
     realm = _prefs.getString('realm');
     serial = _prefs.getString('serial');
     liteGrid = _prefs.getBool('liteGrid') ?? true;
+    gridCols = (_prefs.getInt('gridCols') ?? 0).clamp(0, 3);
     pass = await _secure.read(key: 'pass') ?? '';
     final rot = _prefs.getString('rotation');
     if (rot != null) {
@@ -111,6 +113,12 @@ class AppState extends ChangeNotifier {
   Future<void> setLiteGrid(bool v) async {
     liteGrid = v;
     await _prefs.setBool('liteGrid', v);
+    notifyListeners();
+  }
+
+  Future<void> setGridCols(int v) async {
+    gridCols = v;
+    await _prefs.setInt('gridCols', v);
     notifyListeners();
   }
 

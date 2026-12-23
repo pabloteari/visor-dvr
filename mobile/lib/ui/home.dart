@@ -456,7 +456,13 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final land = MediaQuery.of(context).orientation == Orientation.landscape;
-    return Scaffold(
+    return PopScope(
+      // Voltar do Android: sai da câmera ampliada em vez de fechar o app.
+      canPop: single == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && single != null) toggleSingle(single!);
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xff101218),
       body: SafeArea(
         child: !_ready
@@ -468,6 +474,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     Expanded(child: _cams()),
                     _player(),
                   ]),
+      ),
       ),
     );
   }
@@ -489,14 +496,54 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const SizedBox(width: 8),
           ValueListenableBuilder<double>(
             valueListenable: position,
-            builder: (_, p, _) => Text(fmtBr(p), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+            builder: (_, p, _) => Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                // sem o ano, para caber (a data completa fica na linha do tempo)
+                child: Text('${fmtDay(p).substring(0, 5)} ${fmtHms(p)}',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+              ),
+            ),
           ),
-          const Spacer(),
-          IconButton(onPressed: _openSummary, icon: const Icon(Icons.dashboard_outlined), tooltip: 'Resumo do dia'),
-          IconButton(onPressed: _openMotions, icon: const Icon(Icons.directions_run), tooltip: 'Movimentos'),
-          IconButton(onPressed: () => _openSettings(), icon: const Icon(Icons.tune), tooltip: 'Configurações'),
+          _gridMenu(),
+          IconButton(visualDensity: VisualDensity.compact, onPressed: _openSummary, icon: const Icon(Icons.dashboard_outlined), tooltip: 'Resumo do dia'),
+          IconButton(visualDensity: VisualDensity.compact, onPressed: _openMotions, icon: const Icon(Icons.directions_run), tooltip: 'Movimentos'),
+          IconButton(visualDensity: VisualDensity.compact, onPressed: () => _openSettings(), icon: const Icon(Icons.tune), tooltip: 'Configurações'),
         ]),
       );
+
+  int _cols(double width) {
+    final n = app.shown.length;
+    if (app.gridCols > 0) return min(app.gridCols, max(1, n));
+    return n <= 1 ? 1 : n <= 4 ? 2 : width > 700 ? 3 : 2;
+  }
+
+  // Tamanho das câmeras na grade (por linha) e qualidade.
+  Widget _gridMenu() {
+    final cols = _cols(MediaQuery.of(context).size.width);
+    return PopupMenuButton<int>(
+      tooltip: 'Tamanho das câmeras',
+      padding: EdgeInsets.zero,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      icon: Icon(cols == 1 ? Icons.view_agenda_outlined : Icons.grid_view),
+      onSelected: (v) {
+        if (v > 0) {
+          if (single != null) toggleSingle(single!);
+          app.setGridCols(v);
+        } else {
+          app.setLiteGrid(!app.liteGrid);
+          if (mode == 'live' && !paused && single == null) startAll();
+        }
+      },
+      itemBuilder: (_) => [
+        for (final (n, label) in const [(1, 'Uma por linha (grande)'), (2, 'Duas por linha'), (3, 'Três por linha (pequena)')])
+          CheckedPopupMenuItem(value: n, checked: cols == n, child: Text(label)),
+        const PopupMenuDivider(),
+        CheckedPopupMenuItem(value: 0, checked: !app.liteGrid, child: const Text('Alta qualidade na grade')),
+      ],
+    );
+  }
 
   Widget _tile(int ch, {bool big = false}) {
     final t = tiles[ch]!;
@@ -515,9 +562,17 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (single != null && tiles[single] != null) {
       final ch = single!;
       return Column(children: [
+        Row(children: [
+          TextButton.icon(onPressed: () => toggleSingle(ch), icon: const Icon(Icons.arrow_back), label: const Text('Voltar', style: TextStyle(fontSize: 16))),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Text(app.chName(ch), textAlign: TextAlign.right, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70)),
+            ),
+          ),
+        ]),
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: _tile(ch, big: true))),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          TextButton.icon(onPressed: () => toggleSingle(ch), icon: const Icon(Icons.grid_view, size: 18), label: const Text('Grade')),
           TextButton.icon(onPressed: () => photo(ch), icon: const Icon(Icons.photo_camera_outlined, size: 18), label: const Text('Foto')),
           TextButton.icon(onPressed: () => rotate(ch), icon: const Icon(Icons.rotate_right, size: 18), label: const Text('Girar')),
         ]),
@@ -525,7 +580,24 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final shown = app.shown;
     return LayoutBuilder(builder: (context, box) {
-      final cols = shown.length <= 1 ? 1 : shown.length <= 4 ? 2 : box.maxWidth > 700 ? 3 : 2;
+      final cols = _cols(box.maxWidth);
+      if (cols == 1) {
+        // Uma por linha: largura toda, sem passar da altura da tela (deitado). Girada ganha mais altura.
+        final w = box.maxWidth - 12, maxH = max(120.0, box.maxHeight - 12);
+        return ListView.separated(
+          padding: const EdgeInsets.all(6),
+          itemCount: shown.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 6),
+          itemBuilder: (_, i) {
+            final upright = (app.rotationOf(shown[i]) ~/ 90).isOdd;
+            final h = min(upright ? w : w * 9 / 16, maxH);
+            return SizedBox(
+              height: h,
+              child: Center(child: SizedBox(width: min(w, upright ? h : h * 16 / 9), child: _tile(shown[i]))),
+            );
+          },
+        );
+      }
       return GridView.count(
         padding: const EdgeInsets.all(6),
         crossAxisCount: cols,
@@ -630,9 +702,21 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
       },
       child: Stack(children: [
         Positioned.fill(child: single != null ? Padding(padding: const EdgeInsets.all(2), child: _tile(single!, big: true)) : _cams()),
-        if (_overlay)
+        // Voltar fica sempre visível, mesmo com os controles escondidos.
+        if (single != null)
           Positioned(
             left: 8,
+            top: 6,
+            child: IconButton(
+              onPressed: () => toggleSingle(single!),
+              style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+              icon: const Icon(Icons.arrow_back),
+              tooltip: 'Voltar',
+            ),
+          ),
+        if (_overlay)
+          Positioned(
+            left: single != null ? 64 : 8,
             right: 8,
             top: 6,
             child: Row(children: [
@@ -640,7 +724,7 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
               const SizedBox(width: 8),
               ValueListenableBuilder<double>(valueListenable: position, builder: (_, p, _) => Text(fmtBr(p), style: const TextStyle(fontWeight: FontWeight.w600))),
               const Spacer(),
-              if (single != null) IconButton(onPressed: () => toggleSingle(single!), icon: const Icon(Icons.grid_view), tooltip: 'Grade'),
+              if (single == null) _gridMenu(),
               if (single != null) IconButton(onPressed: () => photo(single!), icon: const Icon(Icons.photo_camera_outlined), tooltip: 'Foto'),
               IconButton(onPressed: () => step(-10), icon: const Icon(Icons.replay_10), tooltip: '−10 s'),
               IconButton(onPressed: togglePause, icon: Icon(paused ? Icons.play_arrow : Icons.pause)),
