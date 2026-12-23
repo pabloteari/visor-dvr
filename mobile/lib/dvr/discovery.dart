@@ -57,8 +57,8 @@ class FoundDvr {
   final String serial;
 }
 
-/// Procura o DVR. realm/serial: identificação guardada da última conexão (podem faltar).
-Future<FoundDvr?> findDvr({String? realm, String? serial, String? lastHost, required String user, required String pass}) async {
+/// Aparelhos da rede que pedem login Digest: (endereço, realm). Não precisa de senha.
+Future<List<(String, String)>> _scan(String? lastHost) async {
   final hosts = await _candidates(lastHost);
   final found = <(String, String)>[];
   var i = 0;
@@ -69,8 +69,19 @@ Future<FoundDvr?> findDvr({String? realm, String? serial, String? lastHost, requ
       if (r != null) found.add((h, r));
     }
   }));
+  return found;
+}
+
+bool _isDvr((String, String) f) => f.$2.startsWith('Login to ');
+
+/// Endereços dos DVRs da rede, sem precisar de usuário e senha (primeira vez).
+Future<List<String>> scanDvrs() async => [for (final f in await _scan(null)) if (_isDvr(f)) f.$1];
+
+/// Procura o DVR. realm/serial: identificação guardada da última conexão (podem faltar).
+Future<FoundDvr?> findDvr({String? realm, String? serial, String? lastHost, required String user, required String pass}) async {
+  final found = await _scan(lastHost);
   final same = found.where((f) => realm != null && f.$2 == realm).toList();
-  final others = found.where((f) => !same.contains(f) && f.$2.startsWith('Login to ')).toList();
+  final others = found.where((f) => !same.contains(f) && _isDvr(f)).toList();
   for (final (h, r) in [...same, ...others]) {
     final c = DahuaClient(host: h, user: user, pass: pass);
     try {

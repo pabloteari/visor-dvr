@@ -35,20 +35,62 @@ class _SettingsPageState extends State<SettingsPage> {
     final shown = app.shown;
     _order = [...shown, ...all.where((c) => !shown.contains(c))];
     _hidden = all.where((c) => !shown.contains(c)).toSet();
+    if (widget.first && app.host.isEmpty) _autoFind();
+  }
+
+  @override
+  void dispose() {
+    _host.dispose();
+    _user.dispose();
+    _pass.dispose();
+    super.dispose();
+  }
+
+  /// Primeira vez: acha o endereço sozinho, sem senha. Repete porque, no iPhone, a rede
+  /// fica bloqueada até a pessoa responder à pergunta sobre a rede local.
+  Future<void> _autoFind() async {
+    _msg = 'Procurando o DVR na rede de casa…';
+    bool stop() => !mounted || _busy || _host.text.trim().isNotEmpty;
+    for (var n = 0; n < 8; n++) {
+      final l = await scanDvrs();
+      if (stop()) return;
+      if (l.isNotEmpty) { _showFound(l); return; }
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (stop()) return;
+    }
+    _say(_notFound, err: true);
+  }
+
+  static const _notFound = 'Nenhum DVR encontrado. Confira se o celular está no Wi-Fi de casa e, no iPhone, '
+      'se o Visor DVR está ligado em Ajustes > Privacidade e Segurança > Rede Local.';
+
+  void _showFound(List<String> l) {
+    if (l.length == 1) {
+      _host.text = l.first;
+      _say('DVR encontrado em ${l.first}.${app.pass.isEmpty && _pass.text.isEmpty ? ' Agora digite a senha.' : ''}');
+    } else {
+      _say('Encontrei ${l.length} DVRs: ${l.join(', ')}. Digite a senha e toque em Procurar na rede para eu achar o seu.');
+    }
   }
 
   void _say(String m, {bool err = false}) => setState(() { _msg = m; _err = err; });
 
   Future<void> _find() async {
     final pass = _pass.text.isNotEmpty ? _pass.text : app.pass;
-    if (pass.isEmpty) { _say('Digite a senha antes de procurar.', err: true); return; }
     setState(() => _busy = true);
     _say('Procurando o DVR na rede de casa…');
+    if (pass.isEmpty) {
+      final l = await scanDvrs();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      l.isEmpty ? _say(_notFound, err: true) : _showFound(l);
+      return;
+    }
     final f = await findDvr(realm: app.realm, serial: app.serial, lastHost: _host.text, user: _user.text.trim(), pass: pass);
     if (!mounted) return;
     setState(() => _busy = false);
     if (f == null) {
-      _say('Nenhum DVR encontrado. Confira se o celular está no Wi-Fi de casa e a senha.', err: true);
+      _say('Nenhum DVR encontrado. Confira a senha, se o celular está no Wi-Fi de casa e, no iPhone, a permissão de Rede Local.', err: true);
     } else {
       _host.text = f.host;
       _say('DVR encontrado em ${f.host}.');
